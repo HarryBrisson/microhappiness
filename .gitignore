@@ -26,3 +26,6 @@ data/**/*.csv
 
 # Replication checkpoint dumps (see --checkpoint-dir)
 data/checkpoints/
+
+# Phase 0 baseline outputs (plan.md); local only
+data/baseline/
