@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import numpy as np
 import pandas as pd
 
 # GSS columns we pull (cumulative-file names, lowercased on load).
@@ -26,6 +27,7 @@ GSS_COLUMNS = (
     "dwelown", "hompop", "childs", "hrs1",  # GNH domains: home ownership / household / kids / time
     "born", "vetyears", "physhlth", "smoke", "wrkslf", "prestg10",  # more ACS/PLACES-analog constructs
     "wtssps", "wtssall",
+    "vstrat", "vpsu",               # sampling stratum + PSU, for design-based (cluster-robust) SEs
 )
 
 HAPPY_RECODE = {1: 3, 2: 2, 3: 1}  # GSS: 1=very,2=pretty,3=not too  ->  3/2/1 (higher = happier)
@@ -72,6 +74,23 @@ def load_gss(path: str | Path, columns: tuple[str, ...] | None = GSS_COLUMNS) ->
     df = pd.read_stata(path, columns=use, convert_categoricals=False)
     df.columns = [c.lower() for c in df.columns]
     return df
+
+
+def cluster_id(df: pd.DataFrame) -> pd.Series:
+    """Sampling-cluster id per respondent: one code per (year, vstrat, vpsu); NaN if any part is missing.
+
+    GSS stratum codes are year-specific and PSU codes are only unique within a stratum, so a cluster is
+    the triple. 1972-74 (quota samples) have no design codes; MR137 says strata and clustering are not
+    used for those years. Codes are integers numbered within `df`, so they only identify clusters
+    within the frame they were computed on.
+    """
+    parts = df[["year", "vstrat", "vpsu"]]
+    ok = parts.notna().all(axis=1)
+    ids = pd.Series(np.nan, index=df.index, dtype=float)
+    if ok.any():
+        codes, _ = pd.factorize(pd.MultiIndex.from_frame(parts[ok]))
+        ids[ok] = codes
+    return ids
 
 
 def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:

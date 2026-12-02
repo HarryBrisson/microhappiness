@@ -19,15 +19,61 @@ from microhappiness.poststratify import precompute_masks, rake
 _FORMULA_RHS = "married + C(employment) + home_owner + lives_alone + income4 + I(income4**2) + health"
 
 
-def fit_models(gss_binned):
-    """Fit the binary very-happy logit + the 0-100 index OLS on complete GSS cells. Returns (logit, ols)."""
+def survey_weights(d, what: str) -> np.ndarray:
+    """`wtssps` for the rows of `d`, required complete and positive: a missing weight is an error,
+    never weight 1. Every GSS statistic here (fit, seed, conditional shares, target) uses these
+    weights pooled raw across years, as GSS recommends (plan.md §1.2)."""
+    if "wtssps" not in d:
+        raise ValueError(f"{what}: no wtssps column")
+    w = d["wtssps"]
+    bad = int((w.isna() | ~(w > 0)).sum())
+    if bad:
+        raise ValueError(f"{what}: {bad} of {len(d)} rows lack a positive wtssps")
+    return w.to_numpy(dtype=float)
+
+
+def _fit_weighted(d, lhs_logit: str, lhs_ols: str, rhs: str, what: str):
+    """Survey-weighted logit (binomial GLM) + WLS, both with cluster-robust covariance by
+    year x stratum x PSU (gss.cluster_id). Weights are normalised to mean 1 within `d`, which leaves
+    the estimates and the cluster covariance unchanged and keeps the likelihood on the n scale.
+
+    statsmodels warns that cov_type is "not fully supported with var_weights"; the cluster
+    covariance it returns equals the weighted CRV1 sandwich (tests/test_design_variance.py)."""
+    import warnings
+
+    import statsmodels.api as sm
     import statsmodels.formula.api as smf
 
-    d = gss_binned.dropna(subset=["happy", *PREDICTORS]).copy()
+    from microhappiness.gss import cluster_id
+
+    w = survey_weights(d, what)
+    w = w / w.mean()
+    groups = cluster_id(d)
+    if groups.isna().any():
+        raise ValueError(f"{what}: {int(groups.isna().sum())} rows have no year x vstrat x vpsu cluster")
+    cov = {"cov_type": "cluster", "cov_kwds": {"groups": groups.to_numpy()}}
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="cov_type not fully supported with var_weights")
+        logit = smf.glm(f"{lhs_logit} ~ {rhs}", data=d, family=sm.families.Binomial(),
+                        var_weights=w).fit(**cov)
+    ols = smf.wls(f"{lhs_ols} ~ {rhs}", data=d, weights=w).fit(**cov)
+    return logit, ols
+
+
+def _outcomes(d):
+    d = d.copy()
     d["very_happy"] = (d["happy"] == 3).astype(int)
     d["score"] = d["happy"].map({3: 100.0, 2: 50.0, 1: 0.0})
-    logit = smf.logit(f"very_happy ~ {_FORMULA_RHS}", data=d).fit(disp=0)
-    ols = smf.ols(f"score ~ {_FORMULA_RHS}", data=d).fit()
+    return d
+
+
+def fit_models(gss_binned):
+    """Fit the very-happy logit + the 0-100 index OLS on complete GSS cells. Returns (logit, ols, n).
+
+    Both are weighted by wtssps with year x stratum x PSU cluster-robust covariance (plan.md §1.3);
+    the logit is a binomial GLM, so its pseudo-R² is `pseudo_rsquared("mcf")`, not `prsquared`."""
+    d = _outcomes(gss_binned.dropna(subset=["happy", *PREDICTORS]))
+    logit, ols = _fit_weighted(d, "very_happy", "score", _FORMULA_RHS, "M4 fit")
     return logit, ols, len(d)
 
 
@@ -37,8 +83,7 @@ def build_seed(gss_binned):
     Returns a DataFrame with one row per observed cell (the predictor columns) and a normalised weight.
     """
     d = gss_binned.dropna(subset=PREDICTORS).copy()
-    wcol = "wtssps" if "wtssps" in d and d["wtssps"].notna().any() else None
-    d["_w"] = d[wcol].fillna(1.0) if wcol else 1.0
+    d["_w"] = survey_weights(d, "seed")
     seed = d.groupby(list(PREDICTORS), as_index=False)["_w"].sum()
     seed["_w"] /= seed["_w"].sum()
     return seed
@@ -100,22 +145,23 @@ M5_EXTRA = ("mental_health", "smoker")
 
 
 def fit_models_m5(gss_binned):
-    """Return the M4 fits + grafted {extra: (logit_coef, ols_coef)} + their SEs + P(extra=1 | health)."""
-    import statsmodels.formula.api as smf
+    """Return the M4 fits + grafted {extra: (logit_coef, ols_coef)} + their SEs + P(extra=1 | health).
 
-    d = gss_binned.copy()
-    d["very_happy"] = (d["happy"] == 3).astype(int)
-    d["score"] = d["happy"].map({3: 100.0, 2: 50.0, 1: 0.0})
+    The grafts are fit like M4 (weighted, cluster-robust) on respondents with HAPPY, every M4
+    predictor and the extra. P(extra=1 | health) is weighted like the seed it extends and uses every
+    respondent with health and the extra, HAPPY or not (it describes predictors only)."""
     logit, ols, n_fit = fit_models(gss_binned)
     coef, bse, cond = {}, {}, {}
     for extra in M5_EXTRA:
-        sub = d.dropna(subset=["very_happy", *PREDICTORS, extra])
-        lg = smf.logit(f"very_happy ~ {_FORMULA_RHS} + {extra}", data=sub).fit(disp=0)
-        ol = smf.ols(f"score ~ {_FORMULA_RHS} + {extra}", data=sub).fit()
+        sub = _outcomes(gss_binned.dropna(subset=["happy", *PREDICTORS, extra]))
+        lg, ol = _fit_weighted(sub, "very_happy", "score", f"{_FORMULA_RHS} + {extra}",
+                               f"M5 {extra} graft")
         coef[extra] = (float(lg.params[extra]), float(ol.params[extra]))
         bse[extra] = (float(lg.bse[extra]), float(ol.bse[extra]))
-        cobs = d.dropna(subset=["health", extra])
-        cond[extra] = {h: float(cobs.loc[cobs["health"] == h, extra].mean()) for h in (0.0, 1.0)}
+        cobs = gss_binned.dropna(subset=["health", extra])
+        w = survey_weights(cobs, f"P({extra} | health)")
+        x, h = cobs[extra].to_numpy(dtype=float), cobs["health"].to_numpy(dtype=float)
+        cond[extra] = {lvl: float(np.average(x[h == lvl], weights=w[h == lvl])) for lvl in (0.0, 1.0)}
     return logit, ols, coef, cond, bse, n_fit
 
 

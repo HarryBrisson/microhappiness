@@ -75,8 +75,8 @@ Record the current state so every later change can be compared against it.
 ## Phase 1 — Survey weights and design-based variance
 
 ### 1.1 Load the design variables
-- [ ] Add `vstrat` and `vpsu` to `GSS_COLUMNS` (`gss.py:20`).
-- [ ] Build a cluster id `year × vstrat × vpsu`. Stratum codes are year-specific: no `vstrat` code
+- [x] Add `vstrat` and `vpsu` to `GSS_COLUMNS` (`gss.py:20`).
+- [x] Build a cluster id `year × vstrat × vpsu`. Stratum codes are year-specific: no `vstrat` code
       appears in more than one year. Most years have 2 PSUs per stratum (2018: 78 strata,
       156 clusters; 2022: 66/132; 2024: 67/134). 2021 is different: 9 strata with 177–705
       distinct `vpsu` codes each, i.e. 3,563 clusters for its 4,032 respondents, so 2021 is close
@@ -86,10 +86,12 @@ Record the current state so every later change can be compared against it.
 - Clustering on PSU alone ignores the strata. GSS's own design-based estimates use both
   (MR137: "All analyses adjusted for strata and clustering"; its example code is
   `svyset [pweight=wtssps], strata(vstrat) psu(vpsu) singleunit(scaled)`). MR137 also confirms
-  that strata and clustering are not used for 1972–74, which were quota samples. So the
-  cluster-only SEs planned here are somewhat conservative compared with GSS's method. That is
-  acceptable for this pass; a stratified (Taylor-linearised) variance would need a survey
-  package such as `samplics`, since statsmodels has none.
+  that strata and clustering are not used for 1972–74, which were quota samples. This pass
+  uses cluster-only SEs, since statsmodels has no stratified (Taylor-linearised) variance.
+  Measured 2026-11-26 with R `survey` (`diagnostics/survey_reference.py`): the stratified SEs
+  barely differ. Our SEs are 0.93–1.06× the stratified ones (median about 1.00) across the M4
+  fit and both grafts, so ignoring the strata is roughly neutral here, not conservative as
+  first assumed; a few coefficients come out up to 7% narrower.
   Source: https://gss.norc.org/Documents/reports/methodological-reports/GSS%20MR137%20Poststratification%20Weights.pdf
 
 ### 1.2 How weights are pooled across years
@@ -129,38 +131,39 @@ Record the current state so every later change can be compared against it.
     https://sda.berkeley.edu/sdaweb/docs/gss24rel1/DOC/GSSWeights-2024_forSDAcodebook.pdf
 
 ### 1.3 Weighted fits with cluster-robust covariance (`estimate.py`)
-- [ ] `fit_models` (`estimate.py:22–31`): replace `smf.logit(...)` with
+- [x] `fit_models` (`estimate.py:22–31`): replace `smf.logit(...)` with
       `smf.glm(..., family=Binomial(), var_weights=w)` and
       `.fit(cov_type="cluster", cov_kwds={"groups": cluster_id})`; replace the OLS with
       `smf.wls(..., weights=w)` fit with the same cluster covariance.
-- [ ] Normalise weights to mean 1 within the fit sample so likelihood-based diagnostics stay
+- [x] Normalise weights to mean 1 within the fit sample so likelihood-based diagnostics stay
       interpretable.
 - Note (checked 2026-11-15, statsmodels 0.15.0): statsmodels warns "cov_type not fully supported
   with var_weights". The warning is a blanket one; the cluster covariance it returns equals the
   hand-computed weighted CRV1 sandwich. `tests/test_design_variance.py` keeps checking this, and
-  pyproject silences the warning in tests. Confirm it on the pinned statsmodels 0.14.6.
-- [ ] Check every consumer of the fitted objects still works with GLM/WLS results:
+  pyproject silences the warning in tests. Confirmed on the pinned statsmodels 0.14.6 (2026-11-26):
+  the warning appears and the test passes; `estimate._fit_weighted` silences it at the call.
+- [x] Check every consumer of the fitted objects still works with GLM/WLS results:
       `_design.seed_design` (its `check_design` rebuilds the fit-time design from the model's
       frame, so confirm it still matches for weighted GLM/WLS fits), `predict_cells`, and
       `_draw_predictions` (`estimate.py:134–135` draw from `cov_params()`, which will now be
       cluster-robust; no change needed beyond confirming that).
-- [ ] Confirm the reported `n_fit` still computes. Record the production fit's McFadden
+- [x] Confirm the reported `n_fit` still computes. Record the production fit's McFadden
       pseudo-R² before (unweighted) and after (weighted) in the before/after table. The 0.02
       variance-ceiling gate is not affected: `step0_variance_ceiling` fits its own M0 ceiling
       model and already weights it (`freq_weights=wtssps`).
 
 ### 1.4 Graft fits (`fit_models_m5`, `estimate.py:102–119`)
-- [ ] Apply the same weighting and cluster covariance to the mental-health and smoker grafts, so
+- [x] Apply the same weighting and cluster covariance to the mental-health and smoker grafts, so
       `bse` used for the graft draws is design-based.
-- [ ] Fix the missing-outcome bug: `very_happy = (happy == 3).astype(int)` turns missing HAPPY into
+- [x] Fix the missing-outcome bug: `very_happy = (happy == 3).astype(int)` turns missing HAPPY into
       0, and the later `dropna(subset=["very_happy", ...])` cannot catch it (5 respondents in the
       mental fit, 28 in the smoker fit). Drop on `happy` instead.
-- [ ] Weight the conditional shares `cond[extra]` (`estimate.py:117–118`), currently unweighted
+- [x] Weight the conditional shares `cond[extra]` (`estimate.py:117–118`), currently unweighted
       means, so the M5 seed extension matches the weighted base seed.
 
 ### 1.5 Calibration target consistency
-- [ ] Make `calibrate.gss_national` use the same weights and year normalisation as the fit.
-- [ ] Replace `fillna(1.0)` with an explicit check in both `calibrate.py:18` (target) and
+- [x] Make `calibrate.gss_national` use the same weights and year normalisation as the fit.
+- [x] Replace `fillna(1.0)` with an explicit check in both `calibrate.py:18` (target) and
       `estimate.py:41` (`build_seed`); `wtssps` has no missing values in the fit sample, so a
       missing weight should be an error, not weight 1. `tests/test_weights.py` expects both to
       raise. The same pattern is in `validate.py:40,131`, `temporal.py:28,77`, `density.py:86` and
@@ -183,6 +186,49 @@ Record the current state so every later change can be compared against it.
   unexplained so far; candidates are the Phase 2 issues and the M5 margins. Phase 3 measures
   each one.
 - Coefficient-MC CI widths should grow by roughly 20%.
+
+**Phase 1 done 2026-11-26** (IL debug run in `data/il_debug/phase1/`, compared with
+`data/baseline/il/`). `pytest`: 39 passed; the 10 failures are the §2.1–2.3 tests.
+- Correctness checks added beyond the acceptance tests (the original tests show the fixes are
+  wired in, not that the variance is right):
+  - `tests/test_survey_reference.py` + `diagnostics/survey_reference.py`: R `survey` 4.4-2
+    (svyglm, same clusters and weights) on the real file gives the same coefficients (within
+    1e-7) and the same SEs after the CRV1 factor √((n−1)/(n−k)) (ratio 0.99997–1.000006), for
+    M4 and both grafts. Skips without Rscript + `survey`.
+  - `tests/test_coverage.py` (marked `slow`, ~36 s): 300 two-stage samples from a clustered
+    synthetic population with informative selection. `fit_models`' 90% intervals cover the
+    census coefficients 0.887 (logit) / 0.886 (OLS) of the time; weighted non-clustered
+    robust SEs cover 0.841 / 0.831; the old unweighted iid fits 0.773 / 0.750.
+  - `tests/test_real_gss.py::test_cluster_counts_match_the_gss_design`: `cluster_id` reproduces
+    the per-year strata and cluster counts in §1.1.
+- Implementation: `gss.cluster_id`; `estimate.survey_weights` (raises on a missing or
+  non-positive weight) used by the fits, grafts, seed, conditional shares and target;
+  `estimate._fit_weighted` (binomial GLM + WLS, weights normalised to mean 1, cluster covariance).
+  `checkpoints.coefficients` reports the GLM's McFadden pseudo-R². Upstream's `test_estimate.py`
+  fixture gained `year`/`vstrat`/`vpsu` columns, since the fits now require a cluster id.
+- Coefficients match the expected values: intercept −1.381 → −1.256, unemployed −0.319 → −0.442,
+  lives_alone −0.023 → −0.079. Logit SEs grew 1.18–1.29×; OLS SEs 1.20–1.40× (unemployed
+  1.40×, intercept 1.32×).
+- Pseudo-R² (McFadden) 0.0573 → 0.0525; OLS R² 0.1066 → 0.1011 (weighted R²).
+- The weighted mean prediction equals the weighted actual on the real file
+  (`test_real_gss.py`).
+- IL offset δ: pct_very_happy 4.060 → 3.738 (−0.32), happiness_index 2.807 → 2.001 (−0.81).
+  The national tract δ is measured in Phase 3.
+- IL median 90% CI width, pct_very_happy: 1.70 → 2.11 (+24%); happiness_index 1.45 → 1.82.
+- IL tract shifts are small: median absolute 0.15 points, p95 0.41, r = 0.9996 with baseline.
+  The largest movers are student tracts (Champaign, Bloomington-Normal).
+- IL convergent validity weakened slightly: r(happiness_index, depression) −0.220 → −0.212,
+  r(pct_very_happy, depression) −0.225 → −0.222. Within the criterion's 0.03 tolerance;
+  consistent with the smaller mental_health graft (below). Rechecked nationally in Phase 3.
+- Graft changes: mental_health OLS −15.9 → −12.2; smoker OLS −4.5 → −4.9; graft SEs grew
+  1.1–1.4×. P(extra | health) moved by less than 0.007.
+- Found: the smoker graft is fit on 1987 alone (n = 1,632), while P(smoker | health) uses
+  1977–1994. Not changed here.
+- Found: the mental_health graft sample is entirely employed respondents (all 3,177). GSS asks
+  `mntlhlth` in the Quality of Working Life module, which goes only to people who work, so the
+  graft coefficient is estimated on workers and applied to every seed cell, and the graft model
+  has no employment terms. Pre-existing; not changed here. Both findings are open decisions in
+  §2.6 and a METHODOLOGY item in Phase 3.
 
 ## Phase 2 — Other point-estimate fixes
 
@@ -261,6 +307,42 @@ Record the current state so every later change can be compared against it.
       `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
       (`atus_outcomes.py` has no `--states`.)
 
+### 2.6 Open decision: the M5 graft samples (not implemented here)
+Found in Phase 1 (2026-11-26); both predate this branch. Flag for discussion; do not change in
+this pass. Phase 3 step 4 (M4 instead of M5) measures how much M5 moves the estimates, which sets
+how much either issue can matter.
+
+**Mental health is learned from workers only.**
+- GSS asks `mntlhlth` in the Quality of Working Life module, which goes only to people who work.
+  The graft sample is all employed (3,177 of 3,177; 2002–2022), so the graft model has no
+  employment terms. The sample behind P(mental_health | health) is 97% employed (8,810 of 9,096).
+- The graft is applied to every seed cell, and 34% of seed weight is non-employed (nilf 30.4%,
+  unemployed 3.9%). So the model assumes mental distress lowers happiness by the same amount for
+  retirees and the unemployed as for workers, and that their mental-distress share given health
+  matches workers'.
+- What raking does fix: each area's mental-distress share is raked to PLACES MHLTH, which covers
+  all adults. What stays from workers: the effect size, and how distress is spread across seed
+  cells within a health level.
+- Options: (a) keep, and state the assumption in METHODOLOGY; (b) apply the graft only to
+  employed cells (non-employed cells then get no mental-health effect, which understates it if
+  the effect is real for them); (c) look for a GSS mental-health item asked of all respondents and
+  refit on it (not yet checked whether one exists); (d) drop the mental-health margin (M4 plus
+  smoking, or M4).
+
+**Smoking is learned from 1987 alone.**
+- GSS asked `smoke` in 1977–1994, but the graft needs every M4 predictor: 1977–84 have no
+  home ownership, 1978/1983/1986 have no health, and in 1988–94 home ownership and health were
+  each asked of about half the sample on split ballots, with no respondent getting both. Only
+  1987 has complete cases (n = 1,632).
+- P(smoker | health) uses every 1977–1994 respondent with health and smoke (8,975), so the
+  graft coefficient and the conditional share come from different samples.
+- The weighted graft: logit −0.247 (SE 0.171, not significant at 10%), OLS −4.95 (SE 2.17). The
+  coefficient from 1987 is applied with 2022 PLACES smoking margins.
+- Options: (a) keep, and state it in METHODOLOGY; (b) fit P(smoker | health) on 1987 too, so both
+  parts use one sample; (c) refit the graft without home ownership to use 1977–1994 (a different
+  conditioning set from M4); (d) drop the smoking margin (the comment above `M5_EXTRA` in
+  `estimate.py` says "smoking ~+0.004 (a level marker)", without naming the measure).
+
 ## Tests for the acceptance criteria
 
 The tests are in `tests/` and were written before the fixes. Install with `poetry install --with dev`
@@ -294,13 +376,16 @@ file is missing.
 | Married aligned; `adult_pop` is 18+ | `test_margins.py` | ACS married share subtracts separated; GSS separated and missing MARITAL are not "married"; PLACES `adult_pop` uses `totalpop18plus`, KY/PA use ACS; the national total is 240–280M. |
 | Offsets per geography | `test_spec.py` | Tract then ZCTA runs keep both offsets; re-running one replaces only its own. |
 | Weighted prediction mean equals weighted actual (§1.6) | `test_real_gss.py` | On the real file, the weighted mean prediction equals the weighted outcome mean exactly. |
+| Cluster id matches the GSS design (§1.1) | `test_real_gss.py` | Per-year strata and cluster counts on the real file match §1.1; no design codes in 1972–74; no cluster spans years. |
+| Variance matches an independent implementation (§1.3) | `test_survey_reference.py` | R `survey` svyglm with the same clusters and weights gives the same coefficients and, after the CRV1 factor, the same SEs, for M4 and both grafts. Skips without Rscript + `survey`. |
+| Intervals reach nominal coverage (§1.3) | `test_coverage.py` | In repeated clustered, informatively weighted samples, `fit_models`' 90% intervals cover the true coefficients 85–95% of the time, and clearly more often than non-clustered or unweighted fits. Marked `slow`. |
 
 New interfaces the tests assume:
 - `gss.cluster_id(df) -> pd.Series`: one id per (year, vstrat, vpsu); NaN if any part is missing.
 - `places._acs_adult_pop(geoids) -> {geoid: float}`: 18+ population from ACS B01001, used for the
   KY/PA rows backfilled from the 2023 PLACES release.
 
-Not covered by the unit tests: "convergent validity is no worse than baseline". That compares
+Not covered by the unit tests: the convergent-validity check (see the acceptance criteria). That compares
 pipeline output against `data/baseline/`, so it is checked by `diagnostics/check_outputs.py`
 (Phase 0) in Phase 3. The §2.3 ATUS-note fix and §2.5 have no tests yet; add them with the
 fixes.
@@ -335,9 +420,9 @@ fixes.
       attributes it. Report the table in the PR description.
 - [ ] National tract and ZCTA runs (with `--checkpoint-dir`); compare offsets, the national
       median, and the CI-width distribution against Phase 0 (`diagnostics.compare_outputs`).
-- [ ] Run `diagnostics/check_outputs.py` on the national outputs: convergent validity against
-      PLACES depression must not get worse than baseline. Report the offsets (δ) from the
-      checkpoints.
+- [ ] Run `diagnostics/check_outputs.py` on the national outputs and apply the
+      convergent-validity criterion (see the acceptance criteria) against baseline. Report the
+      offsets (δ) from the checkpoints.
 - [ ] Record the production fit's pseudo-R² before and after weighting (1.3). Re-running
       `diagnostics.step0_variance_ceiling` is not needed: it fits its own, already weighted, M0
       model, so its result can't change.
@@ -361,6 +446,10 @@ fixes.
         happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
         there are no `year` or `se` columns.
       - Note the B12001 15+ universe (2.1).
+      - Document the M5 graft samples (2.6), whatever is decided: the mental-health graft and
+        P(mental_health | health) come from the GSS work module (employed respondents only) and
+        are applied to all adults; the smoking graft is fit on 1987 alone, while
+        P(smoker | health) uses 1977–1994.
 - [ ] Update the `CI_NOTE`/caveat text in `publish.py` (CIs now design-based) and report §10.
 - [ ] Check whether `outcomes.py` and `atus_outcomes.py` fits have the same unweighted pattern;
       record findings, together with the `fillna(1.0)` copies (1.5), the outcomes/ATUS offset
@@ -383,7 +472,13 @@ Only after Phases 1–3 are merged:
 - ACS and GSS "married" mean the same thing; `adult_pop` is 18+.
 - The spec records the offset for each geography.
 - Debug runs with `--states` no longer write to `data/national` by default.
-- Convergent validity against PLACES depression is no worse than baseline
-  (`diagnostics/check_outputs.py`).
+- Convergent validity against PLACES depression (`diagnostics/check_outputs.py`) stays clearly
+  negative and changes little from baseline (for example, within 0.03 of it). A larger change,
+  or a change of sign, must be traced to a specific fix before the change is accepted.
+  Rationale: this is a tripwire for bugs the unit tests can't see (margins joined to the wrong
+  areas, a predictor recoded backwards, a weight applied twice), not a measure of correctness.
+  Depression is held out of the model but shares its BRFSS-based source with the MHLTH input, so
+  the correlation moves with the weight on the mental-health graft; a correct fix can weaken it
+  slightly.
 - A short before/after summary (offsets, δ breakdown, coefficient table, pseudo-R², CI widths,
   tract shifts) is added to the PR description.

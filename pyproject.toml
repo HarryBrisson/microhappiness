@@ -38,6 +38,8 @@ testpaths = ["tests"]
 markers = [
     "gss: needs data/gss_cumulative.dta (skipped if missing)",
     "places_cache: needs the PLACES cache in data/places_cache/ (skipped if missing)",
+    "slow: takes tens of seconds (deselect with -m \"not slow\")",
+    "r_survey: needs Rscript with the survey package (skipped if missing)",
 ]
 # statsmodels warns on any cov_type with var_weights; the cluster covariance was checked against a
 # hand-computed weighted sandwich (tests/test_design_variance.py), so the warning is noise in tests.
