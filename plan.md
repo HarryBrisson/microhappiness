@@ -39,25 +39,25 @@ changes the default so this can't happen by accident.
 Record the current state so every later change can be compared against it.
 
 - [x] Produce the baseline by running the unmodified `upstream/main` code in the pinned stack:
-      national tract and ZCTA runs with `--out-dir data/baseline --checkpoint-dir
-      data/baseline/ckpt_<geo>` (not committed). The local `data/national/*.csv` files are from
-      the 2026-10-18 code, before upstream's converged-rake rebuild, so they are not the baseline.
-      The rebuilt values live on Penlight; compare the new baseline to them if a copy is
-      available (`diagnostics.compare_outputs`).
+  national tract and ZCTA runs with `--out-dir data/baseline --checkpoint-dir
+  data/baseline/ckpt_<geo>` (not committed). The local `data/national/*.csv` files are from
+  the 2026-10-18 code, before upstream's converged-rake rebuild, so they are not the baseline.
+  The rebuilt values live on Penlight; compare the new baseline to them if a copy is
+  available (`diagnostics.compare_outputs`).
 - [x] Record (in `data/baseline/`): national offsets for both metrics and both geographies, from
-      the checkpoints' `06_published_values`. Known so far: `pct_very_happy` tract δ = 4.335
-      (report line 295); ZCTA 4.375, `happiness_index` ZCTA 3.138 (committed spec, a8c68ee). The
-      spec holds only the last geography run's offsets (§2.3). Also record target T = 31.026,
-      coefficients and SEs (report Table 2, in §2 "Step 1: Fit"), median 90% CI width (1.74),
-      and the output-check script's results (see the next item).
+  the checkpoints' `06_published_values`. Known so far: `pct_very_happy` tract δ = 4.335
+  (report line 295); ZCTA 4.375, `happiness_index` ZCTA 3.138 (committed spec, a8c68ee). The
+  spec holds only the last geography run's offsets (§2.3). Also record target T = 31.026,
+  coefficients and SEs (report Table 2, in §2 "Step 1: Fit"), median 90% CI width (1.74),
+  and the output-check script's results (see the next item).
 - [x] Write an output-check script (`diagnostics/check_outputs.py`), since `validate.py` has no
-      entry point and nothing calls `convergent_validity_depression`. For a given `--out-dir` it
-      writes a JSON with convergent validity against PLACES depression (tract only) and the
-      `national_trend` correlation. The pre-calibration gap (δ) is already in the checkpoints,
-      and after calibration `national_level` is zero by construction, so it is not a test. Run it
-      on the baseline now and again in Phase 3.
+  entry point and nothing calls `convergent_validity_depression`. For a given `--out-dir` it
+  writes a JSON with convergent validity against PLACES depression (tract only) and the
+  `national_trend` correlation. The pre-calibration gap (δ) is already in the checkpoints,
+  and after calibration `national_level` is zero by construction, so it is not a test. Run it
+  on the baseline now and again in Phase 3.
 - [x] Run the IL debug path with `--states 17 --out-dir data/baseline/il --checkpoint-dir
-      data/baseline/il/ckpt` and keep its outputs as the fast-comparison baseline.
+  data/baseline/il/ckpt` and keep its outputs as the fast-comparison baseline.
 
 **Done 2026-11-26.** All four items are complete; the results are in `data/baseline/BASELINE.md`.
 - The pinned stack reproduces the known values: tract δ 4.335, ZCTA δ 4.375 / 3.138, T 31.026,
@@ -77,12 +77,12 @@ Record the current state so every later change can be compared against it.
 ### 1.1 Load the design variables
 - [x] Add `vstrat` and `vpsu` to `GSS_COLUMNS` (`gss.py:20`).
 - [x] Build a cluster id `year × vstrat × vpsu`. Stratum codes are year-specific: no `vstrat` code
-      appears in more than one year. Most years have 2 PSUs per stratum (2018: 78 strata,
-      156 clusters; 2022: 66/132; 2024: 67/134). 2021 is different: 9 strata with 177–705
-      distinct `vpsu` codes each, i.e. 3,563 clusters for its 4,032 respondents, so 2021 is close
-      to unclustered and contributes almost iid variance. The fit sample is 1985–2024, so the
-      1972–74 years with no design codes do not enter the fit; still fail loudly if any fit row
-      lacks a cluster id.
+  appears in more than one year. Most years have 2 PSUs per stratum (2018: 78 strata,
+  156 clusters; 2022: 66/132; 2024: 67/134). 2021 is different: 9 strata with 177–705
+  distinct `vpsu` codes each, i.e. 3,563 clusters for its 4,032 respondents, so 2021 is close
+  to unclustered and contributes almost iid variance. The fit sample is 1985–2024, so the
+  1972–74 years with no design codes do not enter the fit; still fail loudly if any fit row
+  lacks a cluster id.
 - Clustering on PSU alone ignores the strata. GSS's own design-based estimates use both
   (MR137: "All analyses adjusted for strata and clustering"; its example code is
   `svyset [pweight=wtssps], strata(vstrat) psu(vpsu) singleunit(scaled)`). MR137 also confirms
@@ -132,43 +132,43 @@ Record the current state so every later change can be compared against it.
 
 ### 1.3 Weighted fits with cluster-robust covariance (`estimate.py`)
 - [x] `fit_models` (`estimate.py:22–31`): replace `smf.logit(...)` with
-      `smf.glm(..., family=Binomial(), var_weights=w)` and
-      `.fit(cov_type="cluster", cov_kwds={"groups": cluster_id})`; replace the OLS with
-      `smf.wls(..., weights=w)` fit with the same cluster covariance.
+  `smf.glm(..., family=Binomial(), var_weights=w)` and
+  `.fit(cov_type="cluster", cov_kwds={"groups": cluster_id})`; replace the OLS with
+  `smf.wls(..., weights=w)` fit with the same cluster covariance.
 - [x] Normalise weights to mean 1 within the fit sample so likelihood-based diagnostics stay
-      interpretable.
+  interpretable.
 - Note (checked 2026-11-15, statsmodels 0.15.0): statsmodels warns "cov_type not fully supported
   with var_weights". The warning is a blanket one; the cluster covariance it returns equals the
   hand-computed weighted CRV1 sandwich. `tests/test_design_variance.py` keeps checking this, and
   pyproject silences the warning in tests. Confirmed on the pinned statsmodels 0.14.6 (2026-11-26):
   the warning appears and the test passes; `estimate._fit_weighted` silences it at the call.
 - [x] Check every consumer of the fitted objects still works with GLM/WLS results:
-      `_design.seed_design` (its `check_design` rebuilds the fit-time design from the model's
-      frame, so confirm it still matches for weighted GLM/WLS fits), `predict_cells`, and
-      `_draw_predictions` (`estimate.py:134–135` draw from `cov_params()`, which will now be
-      cluster-robust; no change needed beyond confirming that).
+  `_design.seed_design` (its `check_design` rebuilds the fit-time design from the model's
+  frame, so confirm it still matches for weighted GLM/WLS fits), `predict_cells`, and
+  `_draw_predictions` (`estimate.py:134–135` draw from `cov_params()`, which will now be
+  cluster-robust; no change needed beyond confirming that).
 - [x] Confirm the reported `n_fit` still computes. Record the production fit's McFadden
-      pseudo-R² before (unweighted) and after (weighted) in the before/after table. The 0.02
-      variance-ceiling gate is not affected: `step0_variance_ceiling` fits its own M0 ceiling
-      model and already weights it (`freq_weights=wtssps`).
+  pseudo-R² before (unweighted) and after (weighted) in the before/after table. The 0.02
+  variance-ceiling gate is not affected: `step0_variance_ceiling` fits its own M0 ceiling
+  model and already weights it (`freq_weights=wtssps`).
 
 ### 1.4 Graft fits (`fit_models_m5`, `estimate.py:102–119`)
 - [x] Apply the same weighting and cluster covariance to the mental-health and smoker grafts, so
-      `bse` used for the graft draws is design-based.
+  `bse` used for the graft draws is design-based.
 - [x] Fix the missing-outcome bug: `very_happy = (happy == 3).astype(int)` turns missing HAPPY into
-      0, and the later `dropna(subset=["very_happy", ...])` cannot catch it (5 respondents in the
-      mental fit, 28 in the smoker fit). Drop on `happy` instead.
+  0, and the later `dropna(subset=["very_happy", ...])` cannot catch it (5 respondents in the
+  mental fit, 28 in the smoker fit). Drop on `happy` instead.
 - [x] Weight the conditional shares `cond[extra]` (`estimate.py:117–118`), currently unweighted
-      means, so the M5 seed extension matches the weighted base seed.
+  means, so the M5 seed extension matches the weighted base seed.
 
 ### 1.5 Calibration target consistency
 - [x] Make `calibrate.gss_national` use the same weights and year normalisation as the fit.
 - [x] Replace `fillna(1.0)` with an explicit check in both `calibrate.py:18` (target) and
-      `estimate.py:41` (`build_seed`); `wtssps` has no missing values in the fit sample, so a
-      missing weight should be an error, not weight 1. `tests/test_weights.py` expects both to
-      raise. The same pattern is in `validate.py:40,131`, `temporal.py:28,77`, `density.py:86` and
-      `outcomes.py:130,294`; leave those for the outcomes change (Phase 3, last item) but list
-      them there.
+  `estimate.py:41` (`build_seed`); `wtssps` has no missing values in the fit sample, so a
+  missing weight should be an error, not weight 1. `tests/test_weights.py` expects both to
+  raise. The same pattern is in `validate.py:40,131`, `temporal.py:28,77`, `density.py:86` and
+  `outcomes.py:130,294`; leave those for the outcomes change (Phase 3, last item) but list
+  them there.
 - The fit, seed and target use different samples, and this is not fixed here:
   - T: every respondent with HAPPY, 1972–2024 (70,869 rows): 31.03%.
   - Fit: complete cases, 1985–2024 (20,140 rows): weighted 29.81%.
@@ -234,69 +234,72 @@ Record the current state so every later change can be compared against it.
 
 ### 2.1 Align "married" between GSS and ACS
 - [x] ACS B12001 "Now married" (`_004E`, `_013E`) includes separated, while the GSS recode puts
-      separated (MARITAL = 4) in `prev_married`. Subtract the separated lines (male `_007E`, female
-      `_016E`; verify against the Census API variable labels first) so both sides mean "married,
-      not separated". The change goes in `acs.MARRIED` (`acs.py:22`, pulled via `_VARS`) and
-      `_margins_from_frame` (`acs.py:109`); both the keyed API path and the summary-file path use
-      them, so one edit covers both.
+  separated (MARITAL = 4) in `prev_married`. Subtract the separated lines (male `_007E`, female
+  `_016E`; verify against the Census API variable labels first) so both sides mean "married,
+  not separated". The change goes in `acs.MARRIED` (`acs.py:22`, pulled via `_VARS`) and
+  `_margins_from_frame` (`acs.py:109`); both the keyed API path and the summary-file path use
+  them, so one edit covers both.
 - [x] Update the comment at `gss.py:101` to state the alignment explicitly.
 - [x] Fix `bin_gss` turning missing MARITAL into "not married": `(marital == "married")` is False
-      for NaN. The file has 66 respondents with missing MARITAL; 13 of them are in the fit sample
-      as unmarried. Keep them missing so `dropna` excludes them (found while writing the tests).
+  for NaN. The file has 66 respondents with missing MARITAL; 13 of them are in the fit sample
+  as unmarried. Keep them missing so `dropna` excludes them (found while writing the tests).
 - [x] B12001's universe is 15+ while GSS is 18+. First planned as a METHODOLOGY note; fixed
-      exactly instead (2026-12-01): `acs.MARRIED_15_17` (B12002_020/051/113/144E, married not
-      separated, 15–17, each sex) comes off the numerator and `acs.POP_15_17` (B01001_006/030E)
-      off the denominator. B01001's 15–17 counts equal the sum of B12002's 15–17 cells (US 2022:
-      6,577,849 male, 6,259,635 female), and the codes are the same in the 2015–2023 metadata.
-      Six variables added to `_VARS` (36, under the API's 50). Test in `test_margins.py`.
+  exactly instead (2026-12-01): `acs.MARRIED_15_17` (B12002_020/051/113/144E, married not
+  separated, 15–17, each sex) comes off the numerator and `acs.POP_15_17` (B01001_006/030E)
+  off the denominator. B01001's 15–17 counts equal the sum of B12002's 15–17 cells (US 2022:
+  6,577,849 male, 6,259,635 female), and the codes are the same in the 2015–2023 metadata.
+  Six variables added to `_VARS` (36, under the API's 50). Test in `test_margins.py`.
 - [x] Employment (B23025) is 16+ and has no exact 18+ cut: B23001 and B23027 start with a 16–19
-      band, and no ACS employment table splits at 18. Documented in METHODOLOGY §4a as a known
-      limitation; an approximate cut was rejected (about a point, not clearly closer to GSS).
+  band, and no ACS employment table splits at 18. Documented in METHODOLOGY §4a as a known
+  limitation; an approximate cut was rejected (about a point, not clearly closer to GSS).
 - WTSSPS is itself raked to "Currently married / Not currently married" (MR137), using CPS ASEC
   and ACS controls (2021–22: the 2019 5-year ACS PUMS). MR137 does not say whether separated
   counts as currently married. Weighted GSS shares, from the local file: 2022 married 50.2%,
   separated 2.4%; 2024 married 51.1%, separated 2.4%.
 - [x] Confirm the control definition. PUMS `MAR` codes separated (4) apart from married (1), so
-      the control most likely excludes separated, which matches the GSS recode. Check the ACS
-      2019 5-year 18+ share with `MAR == 1` against the weighted GSS 2021–22 married share
-      (about 50%). If they match, record that the GSS side already means "married, not
-      separated" by construction.
+  the control most likely excludes separated, which matches the GSS recode. Check the ACS
+  2019 5-year 18+ share with `MAR == 1` against the weighted GSS 2021–22 married share
+  (about 50%). If they match, record that the GSS side already means "married, not
+  separated" by construction.
 - [x] Add a national margin consistency check (`diagnostics/`): for each predictor (married,
-      employment, home_owner, lives_alone, income4, health), compare the weighted GSS share for
-      recent years with the population-weighted national ACS/PLACES margin. For married this
-      measured the 15+ vs 18+ universe gap (fixed above). Large gaps on any predictor
-      feed δ, so run it before and after 2.1 and include it in the Phase 3 δ breakdown.
+  employment, home_owner, lives_alone, income4, health), compare the weighted GSS share for
+  recent years with the population-weighted national ACS/PLACES margin. For married this
+  measured the 15+ vs 18+ universe gap (fixed above). Large gaps on any predictor
+  feed δ, so run it before and after 2.1 and include it in the Phase 3 δ breakdown.
 
 ### 2.2 Use adult population, not total population
 - [x] `places.py:55` stores PLACES `totalpopulation` (all ages) as `adult_pop`. The published tract
-      CSV's `adult_pop` sums to 327.7M (report §10); the current PLACES cache sums to 331.0M for
-      tracts and 313.9M for ZCTAs. The US 18+ population is about 260M. The `places.py` docstring
-      (line 15) wrongly says `totalpopulation` is the adult population; fix it.
+  CSV's `adult_pop` sums to 327.7M (report §10); the current PLACES cache sums to 331.0M for
+  tracts and 313.9M for ZCTAs. The US 18+ population is about 260M. The `places.py` docstring
+  (line 15) wrongly says `totalpopulation` is the adult population; fix it.
 - [x] Both 2025 releases (tract `cwsq-ngmh`, ZCTA `qnzd-25i4`) have a `totalpop18plus` field
-      (checked 2026-11-15). Add it to the `$select` (`places.py:49`) and use it for `adult_pop`.
+  (checked 2026-11-15). Add it to the `$select` (`places.py:49`) and use it for `adult_pop`.
 - [x] The 2023 tract release (`em5e-5hvn`) used for the KY/PA backfill has no `totalpop18plus`.
-      For those rows, take 18+ population from ACS B01001 (sum of the 18+ age lines) per tract.
+  For those rows, take 18+ population from ACS B01001 (sum of the 18+ age lines) per tract.
 - [x] Delete the `data/places_cache/` files so the new field is fetched.
 - [x] This changes the population weights in the national calibration and any aggregation, so it
-      shifts δ.
+  shifts δ.
 
 ### 2.3 Fix how the spec records each run
 - [x] `publish.write_spec` overwrites `spec["calibration"]` on every run, so the tract offset
-      (4.335) is replaced by the ZCTA run's (4.375). Store offsets keyed by geography:
-      `{"tract": {...}, "zcta": {...}}`. Re-running one geography replaces only its own offsets.
+  (4.335) is replaced by the ZCTA run's (4.375). Store offsets keyed by geography:
+  `{"tract": {...}, "zcta": {...}}`. Re-running one geography replaces only its own offsets.
 - [x] `publish.write_outcomes_spec` (`spec["outcomes"]["calibration"]`) and
-      `publish.write_atus_spec` (`spec["atus_outcomes"]["calibration"]`) have the same overwrite.
-      Record them; fix them with the outcomes work (Phase 3, last item).
+  `publish.write_atus_spec` (`spec["atus_outcomes"]["calibration"]`) have the same overwrite.
+  Record them; fix them with the outcomes work (Phase 3, last item).
 - The happiness metrics listing every layer in the spec is fixed upstream (a8c68ee, with
   `tests/test_publish.py`).
 - [x] `write_atus_spec` reuses the GSS `CI_NOTE` (`publish.py:225`), which says the interval comes
-      from "the fitted GSS coefficients"; the ATUS model is fit on ATUS. Give ATUS its own note.
+  from "the fitted GSS coefficients"; the ATUS model is fit on ATUS. Give ATUS its own note.
 - [x] The per-geography offsets change the spec format: top-level `calibration.offsets` was
-      `{metric: offset}` and is now `{geography: {metric: offset}}`. Document it where readers of
-      the spec will look (METHODOLOGY, "Integration with Penlight"). The outcomes and ATUS
-      `calibration.offsets` stay flat until their fix.
+  `{metric: offset}` and is now `{geography: {metric: offset}}`. Document it where readers of
+  the spec will look (METHODOLOGY, "Integration with Penlight"). The outcomes and ATUS
+  `calibration.offsets` stay flat until their fix.
 
-### 2.4 Open decision (not implemented here)
+### 2.4 Open decision — deferred to a follow-up PR (decided 2026-12-01)
+Not changed in this branch: the target stays the pooled 1972–2024 rate. METHODOLOGY §3 states
+this and points here. The inputs below and the Phase 3 δ breakdown (D1, D3, D4) carry over to
+the follow-up.
 - The target T pools all GSS years 1972–2024 (`calibrate.gss_national`, called at `run.py:89`), while the ACS margins are 2022 and the
   fit uses 1985–2024. Consider a recent-years target. Flag for discussion; do not change in this
   pass. Inputs for the decision:
@@ -318,9 +321,9 @@ Record the current state so every later change can be compared against it.
 
 ### 2.5 Keep debug runs out of `data/national`
 - [x] In `run.py` and `outcomes.py`, default `--out-dir` to `data/national` only when `--states`
-      is `all`; otherwise default to `data/states_<fips>` (e.g. `data/states_17`). An explicit
-      `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
-      (`atus_outcomes.py` has no `--states`.)
+  is `all`; otherwise default to `data/states_<fips>` (e.g. `data/states_17`). An explicit
+  `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
+  (`atus_outcomes.py` has no `--states`.)
 
 ### 2.6 The M5 graft samples — decided 2026-12-01: centre the grafts (option (e))
 Found in Phase 1 (2026-11-26); both predate this branch. Phase 3 step 4 (M4 instead of M5)
@@ -329,26 +332,26 @@ measured how much M5 moves the estimates, which sets how much either issue can m
 **Decision and what was done (2026-12-01).** Option (e), centring, in this branch; the two sample
 problems below are kept and documented (option (a) for both).
 - [x] `estimate.build_seed_m5` and `_draw_predictions` use coef × (extra − P(extra | health))
-      (`estimate._graft_deviation`); `_draw_predictions` takes `cond`. Tests:
-      `tests/test_m5_centring.py` (M5 sub-cells average back to M4; draws centred like the point
-      estimate; seed weights carry the same P(extra | health)) and the draw-spread test in
-      `test_design_variance.py` (graft variance × the squared centred regressor).
+  (`estimate._graft_deviation`); `_draw_predictions` takes `cond`. Tests:
+  `tests/test_m5_centring.py` (M5 sub-cells average back to M4; draws centred like the point
+  estimate; seed weights carry the same P(extra | health)) and the draw-spread test in
+  `test_design_variance.py` (graft variance × the squared centred regressor).
 - [x] `diagnostics/delta_breakdown.py`: production is centred; "raw" re-implements the old grafts.
 - [x] IL run (`data/il_debug/centred/`), compared with `data/il_debug/phase2_final/`: δ 3.454 /
-      1.765 → −0.117 / −1.273, as the breakdown predicted; published values move p5–p95 −0.44 to
-      +0.30 (pct), −0.21 to +0.36 (index), max 1.0 (Spearman 0.9997); rake converges everywhere;
-      r(index, depression) −0.207.
+  1.765 → −0.117 / −1.273, as the breakdown predicted; published values move p5–p95 −0.44 to
+  +0.30 (pct), −0.21 to +0.36 (index), max 1.0 (Spearman 0.9997); rake converges everywhere;
+  r(index, depression) −0.207.
 - [x] CI widths: median pct_very_happy 2.13 → 3.09, index 1.80 → 1.88 (p95 2.65 → 2.34). Cause: the
-      intervals are mostly uncertainty in the common level, because calibration shifts the bounds
-      but is not redone per draw; centring multiplies the uncertain 1987 smoking coefficient by
-      the gap between its 34–39% smoking share and today's PLACES 12%. With per-draw calibration
-      (IL check, 400 draws) widths are 0.89 / 0.58 centred and 0.78 / 0.60 raw. Decided (option 1):
-      keep centring, document the wider intervals, fix the CI method in Phase 4.
+  intervals are mostly uncertainty in the common level, because calibration shifts the bounds
+  but is not redone per draw; centring multiplies the uncertain 1987 smoking coefficient by
+  the gap between its 34–39% smoking share and today's PLACES 12%. With per-draw calibration
+  (IL check, 400 draws) widths are 0.89 / 0.58 centred and 0.78 / 0.60 raw. Decided (option 1):
+  keep centring, document the wider intervals, fix the CI method in Phase 4.
 - [x] Documented: METHODOLOGY §1a (the mental-health item is asked of employed respondents only),
-      §2 "How M5 is built" (grafts, conditional independence, centring, both sample limitations,
-      how much M5 matters), §4 step 5 (what the intervals cover). Spec: `publish.CAVEAT` names
-      the M5 graft samples; the happiness spec uses its own `HAPPINESS_CI_NOTE` (design-based fit;
-      most width is level uncertainty; neither a lower nor an upper bound). Test in `test_spec.py`.
+  §2 "How M5 is built" (grafts, conditional independence, centring, both sample limitations,
+  how much M5 matters), §4 step 5 (what the intervals cover). Spec: `publish.CAVEAT` names
+  the M5 graft samples; the happiness spec uses its own `HAPPINESS_CI_NOTE` (design-based fit;
+  most width is level uncertainty; neither a lower nor an upper bound). Test in `test_spec.py`.
 
 **Mental health is learned from workers only.**
 - GSS asks `mntlhlth` in the Quality of Working Life module, which goes only to people who work.
@@ -426,17 +429,17 @@ Found by the §2.1 margin consistency check (2026-12-01).
   universe "population 18 years and over in households", which matches the GSS household frame;
   its "lives alone" count equals B11001_008 in 99.5% of IL tracts (US 35.55M both). Chosen: (b).
 - [x] `acs.LIVES_ALONE` = B09021_002E / B09021_001E replaces B11001 in `_VARS` and
-      `_margins_from_frame`, so both ACS paths use it; the ACS cache key changed and all states
-      were refetched.
+  `_margins_from_frame`, so both ACS paths use it; the ACS cache key changed and all states
+  were refetched.
 - [x] B09021 starts with the 2015 5-year ACS (2010–2014 return 404). `acs.check_margin_year`
-      raises for earlier years in `fetch_acs_margins` and `fetch_acs_margins_sf`, and `run.py`,
-      `outcomes.py` and `atus_outcomes.py` call it right after parsing `--acs-year`, before the fit.
-      Production runs use 2022, so only `diagnostics/build_panel.py` was affected: its default
-      start year moves from 2013 to 2015 (2015 5-year still uses 2010 tracts, so the crosswalk
-      applies).
+  raises for earlier years in `fetch_acs_margins` and `fetch_acs_margins_sf`, and `run.py`,
+  `outcomes.py` and `atus_outcomes.py` call it right after parsing `--acs-year`, before the fit.
+  Production runs use 2022, so only `diagnostics/build_panel.py` was affected: its default
+  start year moves from 2013 to 2015 (2015 5-year still uses 2010 tracts, so the crosswalk
+  applies).
 - [x] Tests (`test_margins.py`): the ACS share is B09021 adults, with no B11001 left in `_VARS`;
-      the GSS recode is HOMPOP == 1 with missing HOMPOP missing; years before 2015 fail before any
-      fetch on both paths; 2015 is accepted.
+  the GSS recode is HOMPOP == 1 with missing HOMPOP missing; years before 2015 fail before any
+  fetch on both paths; 2015 is accepted.
 - Known limitations, not fixed here: in tracts with a tiny household population the share can be
   0 or 1 (the Folsom prison tract 06067988300 has 24 household adults, all living alone). Such
   tracts also mix universes: lives_alone, tenure and income describe household residents, while
@@ -544,112 +547,178 @@ fixes.
 
 ## Phase 3 — Rerun, compare, document
 
-- [ ] `pytest` passes, including upstream's tests, the `gss` tests and, after refetching PLACES,
-      the `places_cache` tests.
-- [ ] IL debug run (`--states 17 --out-dir data/il_debug/final --checkpoint-dir
-      data/il_debug/final/ckpt`); compare against the Phase 0 IL baseline: coefficient table,
-      offset, distribution of tract changes (`diagnostics.compare_outputs`, plus p5–p95 absolute
-      shift), CI widths.
-- [ ] Break down where δ comes from. Run the steps on the IL debug path for speed, each into its
-      own `--out-dir` and `--checkpoint-dir` (`data/il_debug/<step>`), and label the table as
-      Illinois: the IL offset is T minus Illinois's population-weighted mean, so it also contains
-      how Illinois differs from the nation. Repeat the final cumulative row on a national run. Starting from the Phase 0
-      baseline, apply one change at a time and record the offset after each step:
-      0. T computed on the fit sample instead of all 1972–2024 respondents (1.5; diagnostic
-         only); expected about 1.2 points;
-      1. weighted fit (Phase 1); expected about 0.46 points;
-      2. married aligned to "married, not separated" (2.1);
-      3. 18+ population for `adult_pop` (2.2);
-      4. M4 instead of M5 (isolates the PLACES health margins and the conditional-independence
-         extension);
-      5. a 2018–2024 target T instead of 1972–2024 (2.4; diagnostic only, not adopted);
-      6. equal weight per year, option (c), in fit, seed and T (1.2, MR52; diagnostic only).
-      Also run each change alone against the baseline, because the steps interact and the
-      attribution depends on order. Next to the table, report the national margin consistency
-      check (2.1) before and after 2.1: a predictor whose GSS share differs from its national
-      ACS/PLACES margin moves δ, which points to the margins as the source of what the steps
-      above leave unexplained. §1.6 leaves about 2.7 points of tract δ unexplained; this table
-      attributes it. Report the table in the PR description.
-      IL done 2026-12-01 with `diagnostics/delta_breakdown.py` instead of one CLI run per step:
-      the committed code only has the fixed behaviour, so the script switches each fix on or off
-      in one process (the pre-fix behaviour re-implemented from 6069b99 / e5ca41d). Its baseline
-      row reproduces the Phase 0 IL offsets (4.060 / 2.807) and its production row the current
-      pipeline's (3.454 / 1.765); the M4 row matches a real `--model m4` run
-      (`data/il_debug/m4/`). Table: `data/il_debug/delta_breakdown.csv`. δ (pct / index):
+- [x] `pytest` passes, including upstream's tests, the `gss` tests and, after refetching PLACES,
+  the `places_cache` tests. 62 passed (2026-12-01), none skipped.
+- [x] IL debug run (`--states 17 --out-dir data/il_debug/final --checkpoint-dir
+  data/il_debug/final/ckpt`); compare against the Phase 0 IL baseline: coefficient table,
+  offset, distribution of tract changes (`diagnostics.compare_outputs`, plus p5–p95 absolute
+  shift), CI widths.
+  Done 2026-12-01 as `data/il_debug/centred/` (the final model; later commits changed only
+  spec text). Against `data/baseline/il/`, all 3,256 tracts:
+  - Offsets 4.060 / 2.807 → −0.117 / −1.273 (breakdown above).
+  - Published values: |shift| p5 / median / p95 0.02 / 0.22 / 0.74 (pct), 0.02 / 0.18 / 0.59
+    (index); max 2.48 / 1.61. Pearson 0.998 / 0.999, Spearman 0.998 / 0.999; 88% / 89% of
+    tracts in the same decile, none moved two or more. Spread (sd) 4.23 → 4.45 (pct),
+    4.23 → 4.03 (index).
+  - CI width p5 / median / p95: pct 1.48 / 1.70 / 2.00 → 2.11 / 3.09 / 4.26; index 1.21 / 1.45
+    / 2.04 → 1.52 / 1.88 / 2.34 (weighted cluster-robust SEs, then centring; §2.6).
+  - Coefficients (`ckpt/02_coefficients.csv`), n 20,140 → 20,127: unemployed −0.319 → −0.443
+    (logit), −8.60 → −10.26 (index); lives_alone −0.023 → −0.080; home_owner 0.133 → 0.093;
+    married 0.701 → 0.671; health −0.873 → −0.896; intercept −1.381 → −1.254. SEs 1.18–1.40×.
+  - r(index, depression) −0.220 → −0.207 (0.013, within the 0.03 tolerance).
+- [x] Break down where δ comes from. Run the steps on the IL debug path for speed, each into its
+  own `--out-dir` and `--checkpoint-dir` (`data/il_debug/<step>`), and label the table as
+  Illinois: the IL offset is T minus Illinois's population-weighted mean, so it also contains
+  how Illinois differs from the nation. Repeat the final cumulative row on a national run. Starting from the Phase 0
+  baseline, apply one change at a time and record the offset after each step:
 
-      | Cumulative step (IL) | δ pct | change | δ index | change |
-      |---|---|---|---|---|
-      | 0 baseline (Phase 0 code) | 4.060 | | 2.807 | |
-      | 1 + weighted fits (Phase 1) | 3.738 | −0.322 | 2.001 | −0.805 |
-      | 2 + married excludes separated (§2.1) | 3.913 | +0.175 | 2.135 | +0.134 |
-      | 3 + married 18+ (§2.1) | 3.592 | −0.321 | 1.908 | −0.227 |
-      | 4 + lives_alone per adult (§2.7) | 3.434 | −0.157 | 1.761 | −0.147 |
-      | 5 + adult_pop 18+ (§2.2) | 3.454 | +0.020 | 1.765 | +0.004 |
-      | 6 + centred grafts (§2.6) = production | −0.117 | −3.571 | −1.273 | −3.038 |
+  0. T computed on the fit sample instead of all 1972–2024 respondents (1.5; diagnostic
+     only); expected about 1.2 points;
+  1. weighted fit (Phase 1); expected about 0.46 points;
+  2. married aligned to "married, not separated" (2.1);
+  3. 18+ population for `adult_pop` (2.2);
+  4. M4 instead of M5 (isolates the PLACES health margins and the conditional-independence
+     extension);
+  5. a 2018–2024 target T instead of 1972–2024 (2.4; diagnostic only, not adopted);
+  6. equal weight per year, option (c), in fit, seed and T (1.2, MR52; diagnostic only).
+  Also run each change alone against the baseline, because the steps interact and the
+  attribution depends on order. Next to the table, report the national margin consistency
+  check (2.1) before and after 2.1: a predictor whose GSS share differs from its national
+  ACS/PLACES margin moves δ, which points to the margins as the source of what the steps
+  above leave unexplained. §1.6 leaves about 2.7 points of tract δ unexplained; this table
+  attributes it. Report the table in the PR description.
+  IL done 2026-12-01 with `diagnostics/delta_breakdown.py` instead of one CLI run per step:
+  the committed code only has the fixed behaviour, so the script switches each fix on or off
+  in one process (the pre-fix behaviour re-implemented from 6069b99 / e5ca41d). Its baseline
+  row reproduces the Phase 0 IL offsets (4.060 / 2.807) and its production row the current
+  pipeline's (3.454 / 1.765); the M4 row matches a real `--model m4` run
+  (`data/il_debug/m4/`). Table: `data/il_debug/delta_breakdown.csv`. δ (pct / index):
 
-      Each change alone against the baseline (pct / index): weighted fits −0.322 / −0.805;
-      married excludes separated +0.189 / +0.143; married 18+ −0.142 / −0.097; lives_alone per
-      adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002; centred grafts −3.711 / −3.328. T is
-      31.026 / 58.865 in every row, so every change works through the modeled mean.
+  | Cumulative step (IL) | δ pct | change | δ index | change |
+  |---|---|---|---|---|
+  | 0 baseline (Phase 0 code) | 4.060 | | 2.807 | |
+  | 1 + weighted fits (Phase 1) | 3.738 | −0.322 | 2.001 | −0.805 |
+  | 2 + married excludes separated (§2.1) | 3.913 | +0.175 | 2.135 | +0.134 |
+  | 3 + married 18+ (§2.1) | 3.592 | −0.321 | 1.908 | −0.227 |
+  | 4 + lives_alone per adult (§2.7) | 3.434 | −0.157 | 1.761 | −0.147 |
+  | 5 + adult_pop 18+ (§2.2) | 3.454 | +0.020 | 1.765 | +0.004 |
+  | 6 + centred grafts (§2.6) = production | −0.117 | −3.571 | −1.273 | −3.038 |
 
-      Diagnostics as first run (production then = row 5, uncentred grafts):
+  Each change alone against the baseline (pct / index): weighted fits −0.322 / −0.805;
+  married excludes separated +0.189 / +0.143; married 18+ −0.142 / −0.097; lives_alone per
+  adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002; centred grafts −3.711 / −3.328. T is
+  31.026 / 58.865 in every row, so every change works through the modeled mean.
 
-      | Diagnostic, on top of row 5 (IL) | δ pct | vs row 5 | δ index | vs row 5 |
-      |---|---|---|---|---|
-      | D1 T on the fit sample | 2.261 | −1.193 | 1.902 | +0.136 |
-      | D2 M4 instead of M5 | 0.575 | −2.879 | −0.787 | −2.552 |
-      | D3 T = 2018–2024 | −3.595 | −7.049 | −5.136 | −6.901 |
-      | D4 equal weight per year | 3.979 | +0.525 | 2.173 | +0.407 |
-      | D5 M4 and T on the fit sample | −0.618 | −4.072 | −0.650 | −2.416 |
+  Diagnostics as first run (production then = row 5, uncentred grafts):
 
-      Rerun on top of production after centring (row 6): D1 T on the fit sample −1.310 / −1.137;
-      D2 M4 0.575 / −0.787; D3 T = 2018–2024 −7.166 / −8.175; D4 equal weight per year 0.350 /
-      −0.866; D5 −0.618 / −0.650.
+  | Diagnostic, on top of row 5 (IL) | δ pct | vs row 5 | δ index | vs row 5 |
+  |---|---|---|---|---|
+  | D1 T on the fit sample | 2.261 | −1.193 | 1.902 | +0.136 |
+  | D2 M4 instead of M5 | 0.575 | −2.879 | −0.787 | −2.552 |
+  | D3 T = 2018–2024 | −3.595 | −7.049 | −5.136 | −6.901 |
+  | D4 equal weight per year | 3.979 | +0.525 | 2.173 | +0.407 |
+  | D5 M4 and T on the fit sample | −0.618 | −4.072 | −0.650 | −2.416 |
 
-      Reading: the Phase 1–2 fixes moved δ from 4.06 to 3.45 (pct). Of what is left, about 2.9
-      points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentred graft terms
-      lower the modeled level. About 1.2 is T's wider sample (D1: 1972–84 respondents were
-      happier and are not in the fit). With both removed (D5) δ is −0.6 / −0.65, which is about
-      what is left for how Illinois differs from the nation and for margin gaps. Margin
-      consistency (national margin minus GSS recent, after Phase 2): married −0.2, lives_alone
-      −2.7, employed +0.9, unemployed −2.6, income top bracket +8.9, health −6.4
-      (`data/il_debug/margin_consistency_after_2_1_18plus.csv`).
-      Still to do: the final cumulative row on a national run.
-- [ ] National tract and ZCTA runs (with `--checkpoint-dir`); compare offsets, the national
-      median, and the CI-width distribution against Phase 0 (`diagnostics.compare_outputs`).
-- [ ] Run `diagnostics/check_outputs.py` on the national outputs and apply the
-      convergent-validity criterion (see the acceptance criteria) against baseline. Report the
-      offsets (δ) from the checkpoints.
-- [ ] Record the production fit's pseudo-R² before and after weighting (1.3). Re-running
-      `diagnostics.step0_variance_ceiling` is not needed: it fits its own, already weighted, M0
-      model, so its result can't change.
-- [ ] Regenerate `docs/national_trend.png` and `docs/happiness_map.png` with
-      `diagnostics.make_visuals`; both depend on the production fit or outputs. (PR #2 changes
-      the trend chart's wording; rebase on it if it has merged.)
-      `docs/temporal_overfit.png` (`diagnostics.temporal_check`) and
-      `docs/panel_chicago_change.png` (`diagnostics.build_panel`) come from `temporal.py`, which
-      has its own unweighted fits, so they don't change in this pass. (`build_panel` now starts
-      in 2015, §2.7, so a regenerated panel map would show 2015→2022, not the 2013→2022 in the
-      committed PNG; leave it unless the panel is regenerated for another reason.)
-- [ ] Update METHODOLOGY:
-      - §3 (temporal dimension) describes year random effects, `marital×era`/`income×era`
-        interactions and a tract × year panel, none of which exists. Rewrite it to describe what
-        is built: one pooled cross-sectional fit with no year terms, the `temporal.py` period
-        overlay that overfits and so isn't used (METHODOLOGY_TODO items 10 and 12), and
-        `build_panel` as a diagnostic only. State that 2021 is not flagged or down-weighted
-        (§2.4).
-      - §4 step 1: the fit is now weighted by `wtssps` (not `WTSSALL`) with cluster-robust
-        covariance. (Step 5, what the intervals cover, was written with §2.6.)
-      - Penlight section: the published table is `geoid, happiness_index, happiness_index_lo,
-        happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
-        there are no `year` or `se` columns.
-      - (The M5 graft samples were documented with §2.6, in §2 "How M5 is built".)
+  Rerun on top of production after centring (row 6): D1 T on the fit sample −1.310 / −1.137;
+  D2 M4 0.575 / −0.787; D3 T = 2018–2024 −7.166 / −8.175; D4 equal weight per year 0.350 /
+  −0.866; D5 −0.618 / −0.650.
+
+  Reading: the Phase 1–2 fixes moved δ from 4.06 to 3.45 (pct). Of what is left, about 2.9
+  points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentred graft terms
+  lower the modeled level. About 1.2 is T's wider sample (D1: 1972–84 respondents were
+  happier and are not in the fit). With both removed (D5) δ is −0.6 / −0.65, which is about
+  what is left for how Illinois differs from the nation and for margin gaps. Margin
+  consistency (national margin minus GSS recent, after Phase 2): married −0.2, lives_alone
+  −2.7, employed +0.9, unemployed −2.6, income top bracket +8.9, health −6.4
+  (`data/il_debug/margin_consistency_after_2_1_18plus.csv`).
+  National final row (2026-12-01, production runs below): tract 4.335 / 3.119 → 0.130 /
+  −1.027; ZCTA 4.375 / 3.138 → 0.167 / −1.008. As in IL, the fixes plus centring leave a
+  small offset.
+- [x] National tract and ZCTA runs (with `--checkpoint-dir`); compare offsets, the national
+  median, and the CI-width distribution against Phase 0 (`diagnostics.compare_outputs`).
+- [x] Run `diagnostics/check_outputs.py` on the national outputs and apply the
+  convergent-validity criterion (see the acceptance criteria) against baseline. Report the
+  offsets (δ) from the checkpoints.
+  Done 2026-12-01. Outputs in `data/national/` (the old ones, from 2025-10-18, are kept in
+  `data/national_previous/`); checkpoints in `data/checkpoints/national_tract/` and
+  `national_zcta/`; `check_outputs.json` in `data/checkpoints/check_tract/` (a copy of the
+  tract CSV next to the checkpoints, the layout `check_outputs` expects). Against
+  `data/baseline/`:
+
+  | | Tract | ZCTA |
+  |---|---|---|
+  | Areas (same set) | 82,426 | 29,579 |
+  | Offset δ, pct / index | 4.335 / 3.119 → 0.130 / −1.027 | 4.375 / 3.138 → 0.167 / −1.008 |
+  | Median value, pct / index | 30.85 → 30.85 / 58.90 → 58.85 | median index 59.2 |
+  | \|shift\| p5 / median / p95, pct | 0.02 / 0.21 / 0.72 (max 9.1) | 0.02 / 0.19 / 0.80 (max 13.3) |
+  | \|shift\| p5 / median / p95, index | 0.02 / 0.21 / 0.65 (max 7.0) | 0.02 / 0.18 / 0.62 (max 9.5) |
+  | Spearman, pct / index | 0.997 / 0.998 | 0.991 / 0.994 |
+  | Same decile / moved ≥ 2, pct | 85.2% / 0.05% | 79.6% / 0.88% |
+  | CI width p5 / median / p95, pct | 1.52 / 1.74 / 2.08 → 2.00 / 3.01 / 4.23 | 1.54 / 1.78 / 2.26 → 2.11 / 2.89 / 3.99 |
+  | CI width p5 / median / p95, index | 1.23 / 1.51 / 2.11 → 1.44 / 1.86 / 2.35 | 1.27 / 1.57 / 2.08 → 1.46 / 1.75 / 2.26 |
+  | Sum of adult_pop | 327.7M → 255.5M | 313.4M → 244.0M |
+  | Rake margin error > 1e-4 | 5 → 2 (06067988300, 36065026600) | 2 → 2 |
+  | r(index, PLACES depression) | −0.273 → −0.260 | — |
+
+  - Convergent validity passes: −0.273 → −0.260 (0.013 weaker; criterion: clearly negative,
+    within about 0.03).
+  - The largest movers are tiny areas. Tracts: 7 of 82,426 moved more than 3 points (pct),
+    47 more than 2; the top ones have 5–37 adults in households, or a lives-alone share that
+    changed most under §2.7. ZCTAs: 62 moved more than 3 points, 85% of them with under 200
+    adults in households (10% of all ZCTAs); p95 |shift| is 2.05 under 100 household
+    adults, 1.3 for 100–500, 0.79 for 500–2,000 and 0.50 above. Small-count noise in the
+    margins, not a systematic shift.
+  - `aggregation_spec.json` now holds both geographies' offsets (§2.3 working in a real run).
+- [x] Record the production fit's pseudo-R² before and after weighting (1.3). Re-running
+  `diagnostics.step0_variance_ceiling` is not needed: it fits its own, already weighted, M0
+  model, so its result can't change.
+  McFadden pseudo-R² 0.0573 (unweighted) → 0.0524 (weighted); OLS R² 0.1066 → 0.1010. Both
+  clear the 0.02 gate. The fit doesn't depend on geography, so the IL checkpoints give the
+  national values.
+- [x] Regenerate `docs/national_trend.png` and `docs/happiness_map.png` with
+  `diagnostics.make_visuals`; both depend on the production fit or outputs. (PR #2 changes
+  the trend chart's wording; rebase on it if it has merged.)
+  `docs/temporal_overfit.png` (`diagnostics.temporal_check`) and
+  `docs/panel_chicago_change.png` (`diagnostics.build_panel`) come from `temporal.py`, which
+  has its own unweighted fits, so they don't change in this pass. (`build_panel` now starts
+  in 2015, §2.7, so a regenerated panel map would show 2015→2022, not the 2013→2022 in the
+  committed PNG; leave it unless the panel is regenerated for another reason.)
+  Done 2026-12-01 with the current wording (PR #2 is still open). Trend r 0.364 → 0.355 all
+  years, 0.109 → 0.10 excluding 2021/2024. The map's geography is unchanged; its colour range
+  narrows (index about 55–61 vs 54–62), as expected from centring. Connecticut and one South
+  Dakota county are grey in both (a county-boundary mismatch with the GeoJSON, pre-existing).
+- [x] Update METHODOLOGY (2026-12-01):
+  - §3 (temporal dimension) describes year random effects, `marital×era`/`income×era`
+    interactions and a tract × year panel, none of which exists. Rewrite it to describe what
+    is built: one pooled cross-sectional fit with no year terms, the `temporal.py` period
+    overlay that overfits and so isn't used (METHODOLOGY_TODO items 10 and 12), and
+    `build_panel` as a diagnostic only. State that 2021 is not flagged or down-weighted
+    (§2.4).
+  - §4 step 1: the fit is now weighted by `wtssps` (not `WTSSALL`) with cluster-robust
+    covariance. (Step 5, what the intervals cover, was written with §2.6.)
+  - Penlight section: the published table is `geoid, happiness_index, happiness_index_lo,
+    happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
+    there are no `year` or `se` columns.
+  - (The M5 graft samples were documented with §2.6, in §2 "How M5 is built".)
 - [ ] Update report §10. (The happiness spec's CI note and caveat were updated with §2.6:
-      `publish.HAPPINESS_CI_NOTE`. The shared `CI_NOTE` still serves the outcomes spec, whose fits
-      are not yet weighted; revisit it with the outcomes item below.)
-- [ ] Check whether `outcomes.py` and `atus_outcomes.py` fits have the same unweighted pattern;
-      record findings, together with the `fillna(1.0)` copies (1.5), the outcomes/ATUS offset
-      overwrite (2.3) and `temporal.py`'s unweighted fits, but fix them in a separate change.
+  `publish.HAPPINESS_CI_NOTE`. The shared `CI_NOTE` still serves the outcomes spec, whose fits
+  are not yet weighted; revisit it with the outcomes item below.)
+- [x] Check whether `outcomes.py` and `atus_outcomes.py` fits have the same unweighted pattern;
+  record findings, together with the `fillna(1.0)` copies (1.5), the outcomes/ATUS offset
+  overwrite (2.3) and `temporal.py`'s unweighted fits, but fix them in a separate change.
+  Findings (2026-12-01; none fixed here):
+  - `outcomes.py`: the same pre-Phase-1 pattern. `_fit` uses unweighted `smf.logit` /
+    `smf.ols` with iid SEs (`outcomes.py:166–168`), while the seed (`:131`) and the
+    calibration targets (`:295`) use `wtssps.fillna(1.0)`.
+  - `atus_outcomes.py`: weighted (TUFNWGTP, mean-1) but with model-based SEs: WLS default
+    covariance, and a binomial GLM with `freq_weights` (`:113–117`), which treats the weights
+    as counts. No robust or replicate-weight variance (ATUS publishes 160 replicate weights).
+  - `temporal.py` fits unweighted (`:40`, `:75–76`, `:107`) and uses `fillna(1.0)` (`:28`,
+    `:77`); `validate.py` uses `fillna(1.0)` (`:40`, `:131`).
+  - The outcomes and ATUS specs still overwrite `calibration.offsets` per run (2.3), and share
+    `publish.CI_NOTE`, which still calls the interval a lower bound.
+  - Not checked: whether their CIs carry the same common-level uncertainty as happiness
+    (§2.6), which depends on how each calibrates its bounds.
 
 ## Phase 4 — Then: PLACES and ACS uncertainty (separate plan)
 

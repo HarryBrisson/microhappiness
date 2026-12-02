@@ -187,24 +187,37 @@ domains (religion, governance, environment) are candidates for coarse *area-leve
 
 ## 3. Temporal dimension (decades of GSS × ACS vintages)
 
-GSS runs 1972→present; ACS gives matching demographics per year (5-yr tract from 2009; decennial
-before). So we **don't freeze one mapping** — we fit on the pooled series with **year random effects
-+ `marital×era` and `income×era` interactions**, then apply the era-appropriate coefficients to the
-era-appropriate ACS vintage. Output is a **tract × year panel** (not a single snapshot), which drops
-straight into Penlight's existing metric-timeline machinery.
+**What is built (2026-12).** One pooled cross-sectional model and one ACS vintage, not a panel:
 
-This buys a **second, independent validation axis**: aggregate modeled tracts to the nation per year
-and check the synthetic national trend reproduces the *actual* GSS national happiness trend (known
-year by year) — orthogonal to the cross-sectional county benchmark.
+- **The fit pools every GSS year with complete cases (1985–2024) and has no year terms**: no year
+  random effects, no era interactions. Respondents are weighted by `wtssps` pooled raw across years
+  (GSS's recommendation), so each year counts in proportion to its weighted sample, and 2021, the
+  largest single year, is not flagged or down-weighted.
+- **The published table is one snapshot** from the ACS 2022 5-year margins, calibrated to the
+  pooled 1972–2024 GSS national rate. Which period that target should cover, given the 2021/2024
+  web-mode waves, is an open decision (plan.md §2.4, deferred to a follow-up).
+- **A period model was tried and is not used.** `temporal.py` adds a smooth year spline and a
+  web-mode flag. It fits the national trend in-sample but overfits: leave-one-year-out r ≈ 0.20
+  (METHODOLOGY_TODO items 10 and 12, `docs/temporal_overfit.png`). National mood moves by period
+  shocks the composition can't predict, so there is no temporal forecast.
+- **`diagnostics/build_panel.py` is a diagnostic only**: compositional change in Illinois between two
+  ACS vintages (now 2015→2022; the lives_alone margin needs ACS 2015 on) on 2020 tracts via the
+  2010↔2020 crosswalk. It carries no national mood. `temporal.py` and `build_panel` still use
+  their own unweighted fits.
 
-**Temporal cautions baked in:** the 2021 GSS mode shift (web/COVID) is a documented break — flag /
-down-weight it; age–period–cohort effects are under-identified — stay modest; tract boundaries &
-PUMA defs change across vintages — a 2010↔2020 tract crosswalk is required for any true time series;
-ACS 5-yr "years" are overlapping windows — label them as such.
+**Cautions for any future time series:** the 2021 and 2024 GSS waves were mostly push-to-web, and
+their drop mixes a mode effect with real change that GSS can't separate; age–period–cohort effects
+are under-identified; tract boundaries change across vintages (a crosswalk is needed); ACS 5-year
+"years" are overlapping windows.
 
 ## 4. Small-area estimation pipeline
 
-1. **Fit** the chosen model on GSS microdata (with survey weights `WTSSALL`/`WTSSPS`).
+1. **Fit** the chosen model on GSS microdata: weighted by `wtssps` (pooled raw across years), with
+   cluster-robust covariance by year × stratum (`vstrat`) × PSU (`vpsu`). The same weights build the
+   seed, the M5 conditional shares and the calibration target. The variance was checked against R's
+   `survey` package (`tests/test_survey_reference.py`) and by a coverage simulation
+   (`tests/test_coverage.py`); ignoring the strata makes the SEs roughly neutral (0.93–1.06× the
+   stratified ones).
 2. **Poststratification table per area.** PUMS microdata is only identified to PUMA, so the joint
    distribution per tract is **synthesized by iterative proportional fitting (raking)**: a national
    **seed** (GSS, or PUMS) carrying the predictor correlations, raked to each area's published
@@ -418,8 +431,10 @@ measurement. Calibration is additive to the pooled TUFNWGTP-weighted national ra
 ## Integration with Penlight (ward-wise)
 
 Consumed as a **published artifact**, not a code dependency (keeps statsmodels + the ACS pulls out of
-the Lambda). microhappiness publishes a versioned **nationwide tract table** (`GEOID, year,
-happiness_index, pct_very_happy, se, adult_pop`) + a `byop/v1`-style `aggregation_spec.json`.
+the Lambda). microhappiness publishes a versioned **nationwide tract table**, and a ZCTA table, with
+the columns `geoid, happiness_index, happiness_index_lo, happiness_index_hi, pct_very_happy,
+pct_very_happy_lo, pct_very_happy_hi, adult_pop` (no `year` or `se` columns: one snapshot, 90%
+interval bounds; `adult_pop` is the 18+ population) + a `byop/v1`-style `aggregation_spec.json`.
 ward-wise ingests it on the same tract→ward/CA/χGRID path it already uses for ACS/PLACES metrics,
 auto-labeled "modeled estimate." Because the model is national, **Rob's Columbus is free** — same
 table, Columbus tracts.
