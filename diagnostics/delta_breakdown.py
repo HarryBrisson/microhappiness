@@ -27,8 +27,8 @@ Switches (Config):
   cases) or "recent" (2018-2024).
 - year_weights: "raw" (production: wtssps pooled as is) or "equal" (each year's wtssps rescaled to the
   same total, MR52 option (c)), applied to the fit, seed, P(extra | health) and T alike.
-- graft: "raw" (production: M4 + coef * extra) or "centred" (M4 + coef * (extra - P(extra | health)),
-  so each M4 cell averages back to M4 over its seed sub-cells; plan.md §2.6 option (e)).
+- graft (§2.6): "raw" (old: M4 + coef * extra, which counts the extras twice) or "centred"
+  (production: M4 + coef * (extra - P(extra | health))).
 
 `--areas DIR` also writes each configuration's per-area pre-calibration values.
 """
@@ -64,11 +64,12 @@ class Config:
     model: str = "m5"
     target: str = "all"
     year_weights: str = "raw"
-    graft: str = "raw"
+    graft: str = "centred"
 
 
 PRODUCTION = Config()
-BASELINE = Config(weighted=False, married="15plus_with_sep", lives_alone="households", adult_pop="all_ages")
+BASELINE = Config(weighted=False, married="15plus_with_sep", lives_alone="households", adult_pop="all_ages",
+                  graft="raw")
 
 # (label, config). Cumulative steps go from BASELINE to PRODUCTION in plan order.
 CUMULATIVE = [
@@ -76,8 +77,9 @@ CUMULATIVE = [
     ("1 + weighted fits (Phase 1)", replace(BASELINE, weighted=True)),
     ("2 + married excludes separated (§2.1)", replace(BASELINE, weighted=True, married="sep")),
     ("3 + married 18+ (§2.1)", replace(BASELINE, weighted=True, married="18plus")),
-    ("4 + lives_alone per adult (§2.7)", replace(PRODUCTION, adult_pop="all_ages")),
-    ("5 + adult_pop 18+ (§2.2) = production", PRODUCTION),
+    ("4 + lives_alone per adult (§2.7)", replace(PRODUCTION, adult_pop="all_ages", graft="raw")),
+    ("5 + adult_pop 18+ (§2.2)", replace(PRODUCTION, graft="raw")),
+    ("6 + centred grafts (§2.6) = production", PRODUCTION),
 ]
 ALONE = [
     ("weighted fits alone", replace(BASELINE, weighted=True)),
@@ -85,6 +87,7 @@ ALONE = [
     ("married 18+ alone", replace(BASELINE, married="18plus")),
     ("lives_alone per adult alone", replace(BASELINE, lives_alone="adults")),
     ("adult_pop 18+ alone", replace(BASELINE, adult_pop="18plus")),
+    ("centred grafts alone", replace(BASELINE, graft="centred")),
 ]
 DIAGNOSTIC = [  # not adopted; each on top of production
     ("D1 T on the fit sample", replace(PRODUCTION, target="fit_sample")),
@@ -92,7 +95,6 @@ DIAGNOSTIC = [  # not adopted; each on top of production
     ("D3 T = 2018-2024", replace(PRODUCTION, target="recent")),
     ("D4 equal weight per year", replace(PRODUCTION, year_weights="equal")),
     ("D5 M4 and T on the fit sample", replace(PRODUCTION, model="m4", target="fit_sample")),
-    ("D6 centred grafts", replace(PRODUCTION, graft="centred")),
 ]
 
 
@@ -138,13 +140,13 @@ def seed_cells(gss, cfg: Config) -> tuple[pd.DataFrame, tuple]:
         logit, ols, coef, cond = _fit_unweighted(gss)
     if cfg.model == "m4":
         return est.predict_cells(est.build_seed(gss), logit, ols), PREDICTORS
-    seed = est.build_seed_m5(gss, logit, ols, coef, cond)
-    if cfg.graft == "centred":
+    seed = est.build_seed_m5(gss, logit, ols, coef, cond)       # centred (production)
+    if cfg.graft == "raw":                                      # undo the centring (pre-§2.6)
         lin = np.log(seed["pct_very"] / (100.0 - seed["pct_very"]))
         for extra, (c_logit, c_ols) in coef.items():
             expected = seed["health"].map(cond[extra])          # P(extra = 1 | health)
-            lin = lin - c_logit * expected
-            seed["index"] = seed["index"] - c_ols * expected
+            lin = lin + c_logit * expected
+            seed["index"] = seed["index"] + c_ols * expected
         seed["pct_very"] = 100.0 / (1.0 + np.exp(-lin))
     return seed, (*PREDICTORS, *est.M5_EXTRA)
 

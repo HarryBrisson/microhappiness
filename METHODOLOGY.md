@@ -89,8 +89,9 @@ pure-ACS model cannot do. Caveats: PLACES is itself modeled (BRFSS→ACS), so th
 **Mental health is a distinct axis, not circular.** Wellbeing science separates *life-evaluation*
 (what GSS `HAPPY` measures) from *affect*, *eudaimonia*, and *illbeing* — one can carry a depression
 diagnosis and still evaluate life as "pretty happy." So PLACES `MHLTH` (poor-mental-health days) is a
-**legitimate predictor** (candidate **M5**), fit on GSS's individual `MNTLHLTH` item (asked only in
-some years → smaller fitting sample) and raked from the PLACES margin. We deliberately keep **M1–M4
+**legitimate predictor** (candidate **M5**), fit on GSS's individual `MNTLHLTH` item and raked from
+the PLACES margin. `MNTLHLTH` is in the GSS Quality of Working Life module, asked only of employed
+respondents in some years, so its effect is learned from workers (see "How M5 is built", §2). We deliberately keep **M1–M4
 as variants that *exclude* mental health** — both as a cautious baseline and so `MHLTH` can serve as
 an *independent* validation target for them (§5). Depression has no clean GSS individual analog to fit
 on, so it stays validation-only.
@@ -116,7 +117,46 @@ All specs are **identity-free** (§1·equity). Measured ceilings (pooled 5-fold 
   raked from the PLACES `GHLTH` marginal (§1a). The single biggest lever (+0.016).
 - **M5 — + mental-health + smoking.** M4 **+ mental-health-days** (GSS `MNTLHLTH` ↔ PLACES `MHLTH`,
   +0.013) **+ smoking** (GSS `SMOKE` ↔ PLACES `CSMOKING`, +0.004 — a distinct level marker). M1–M4
-  exclude mental health so PLACES `MHLTH` can independently validate them.
+  exclude mental health so PLACES `MHLTH` can independently validate them. **M5 is the production
+  model.**
+
+**How M5 is built (`estimate.py`).** No GSS respondent answers the mental-health item, the smoking
+item and every M4 predictor, so M5 cannot be fit as one model. It is M4 plus two *grafts*:
+
+1. **Fit each graft on its own sample**: HAPPY on the M4 predictors plus the one extra item, weighted
+   and clustered like M4, among respondents who answered it. Only the extra item's coefficient is
+   kept.
+2. **Extend the seed** by splitting each M4 cell into mental distress yes/no × smoker yes/no,
+   weighted by P(extra | health), which assumes the extras are independent of the other predictors
+   given health.
+3. **Centre the graft terms**: a sub-cell's prediction is M4 + coef × (extra − P(extra | health)).
+   M4 is fit without the extras, so its prediction for a cell already averages over the cell's
+   mental distress and smoking. Adding coef × extra on top (as before 2026-12) counted that effect
+   twice: about −3 points on the national level, more in fair/poor-health cells, which also
+   overstated the health gap between areas. Centred, each M4 cell averages back to its M4
+   prediction (exactly for the index, on the log-odds scale for % very happy), and an area moves
+   only where its raked PLACES shares depart from what its health mix implies.
+4. **Rake** to the PLACES `MHLTH` and `CSMOKING` margins along with the rest.
+
+Known limitations of the graft samples (not fixed):
+- **Mental distress is learned from workers.** The graft sample is all employed (3,177
+  respondents, 2002–2022), so it has no employment terms, and the sample behind
+  P(mental distress | health) is 97% employed. The effect is applied to every seed cell, and about a
+  third of the seed is not employed (retirees, students, the unemployed), so M5 assumes distress
+  lowers their happiness by the same amount and is spread like workers' given health. Raking to
+  PLACES `MHLTH` (all adults) does fix each area's share.
+- **Smoking is learned from 1987 alone.** GSS asked `SMOKE` in 1977–1994, but only 1987 has every M4
+  predictor (1977–84 lack home ownership; 1988–94 asked home ownership and health on different
+  split ballots). The graft uses 1987 (n = 1,632; logit −0.25, SE 0.17, not significant at 10%;
+  index −4.95, SE 2.17), while P(smoker | health) uses 1977–1994. That share (34% given good health,
+  39% given fair/poor) is far above today's PLACES smoking (12% in Illinois), so after centring the
+  smoking term raises most areas' modeled level, and the calibration offset absorbs it.
+
+How much this matters (Illinois, 2026-12): compared with M4, M5 moves tract values by under a point
+for 90% of tracts and at most 2.3 points; no tract moves two deciles. Convergent validity is higher
+with M5 (r(index, PLACES depression) −0.21 vs −0.15 for M4), partly by construction, since M5 rakes to
+PLACES `MHLTH`. Centring itself moved tract values by at most about a point and took the Illinois
+calibration offset from 3.45 to −0.12 (% very happy).
 
 **Nonlinearities:** income as decile/log (diminishing returns).
 **Honesty:** report McFadden R², calibration, and bootstrap/Monte-Carlo CIs per area; never publish a
@@ -177,6 +217,19 @@ ACS 5-yr "years" are overlapping windows — label them as such.
 5. **Uncertainty:** Monte-Carlo simulation over the fitted model (PLACES draws ~1,000 datasets);
    propagate to per-area CIs. GSS's smaller sample → wider intervals than PLACES; set a minimum
    credible reporting geography from the CI widths.
+
+   **What the published happiness intervals cover (2026-12).** 200 draws of the fitted coefficients
+   (survey-weighted, cluster-robust covariance; the grafts' coefficients drawn independently) are
+   pushed through each area's raked weights, and the 5th–95th percentiles give `_lo`/`_hi`.
+   Calibration adds the same offset to the point estimate and both bounds; it is not redone per
+   draw. So most of the width is uncertainty in the overall level, which every area shares and the
+   calibration then fixes to the GSS national rate. In Illinois the median width is about 3.1 points
+   for % very happy (1.9 for the index); redoing the calibration in each draw gives about 0.9 (0.6).
+   Centring the grafts (§2) widened the % very happy interval from about 2.1: the uncertain 1987
+   smoking coefficient now multiplies the gap between the 1987 smoking share and today's. The
+   intervals exclude PLACES and ACS margin uncertainty and structural uncertainty. A corrected
+   interval (per-draw calibration plus the target's own sampling error) belongs with the margin
+   uncertainty work.
 
 ### 4a. Margin universes
 

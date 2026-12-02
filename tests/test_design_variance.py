@@ -110,19 +110,21 @@ def test_graft_ses_are_design_based(gss_synth):
 
 def test_mc_draw_spread_matches_fitted_covariance(gss_synth):
     """Per seed cell, the spread of the drawn linear predictor must equal x'Σx + graft variances,
-    where Σ is the fit's (cluster-robust) cov_params() and the graft variances are bse²."""
+    where Σ is the fit's (cluster-robust) cov_params() and each graft variance is bse² times the
+    squared centred regressor (extra - P(extra | health))."""
     logit, ols, coef, cond, bse, _ = fit_models_m5(gss_synth)
     seed = build_seed_m5(gss_synth, logit, ols, coef, cond).iloc[::40].reset_index(drop=True)
-    pct, idx = _draw_predictions(seed, logit, ols, coef, bse, n_draws=20000, rng_seed=0)
+    pct, idx = _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws=20000, rng_seed=0)
 
     import patsy
     X = np.asarray(patsy.dmatrix(_FORMULA_RHS, seed, return_type="dataframe"))
-    mh, smk = seed["mental_health"].to_numpy(), seed["smoker"].to_numpy()
+    mh = seed["mental_health"].to_numpy() - seed["health"].map(cond["mental_health"]).to_numpy()
+    smk = seed["smoker"].to_numpy() - seed["health"].map(cond["smoker"]).to_numpy()
 
     def expected_sd(res, j):
         cov = res.cov_params().to_numpy()
         quad = np.einsum("ij,jk,ik->i", X, cov, X)
-        return np.sqrt(quad + mh * bse["mental_health"][j] ** 2 + smk * bse["smoker"][j] ** 2)
+        return np.sqrt(quad + mh ** 2 * bse["mental_health"][j] ** 2 + smk ** 2 * bse["smoker"][j] ** 2)
 
     lin = np.log(pct / (100.0 - pct))  # back to the logit scale
     np.testing.assert_allclose(lin.std(axis=1), expected_sd(logit, 0), rtol=0.03)

@@ -17,7 +17,12 @@ CONTRACT = "byop/v1"
 SOURCE = "microhappiness"
 CAVEAT = ("Synthetic small-area estimates: the happiness EXPECTED given an area's circumstantial "
           "composition (income, marital/household status, employment, home ownership, health) — NOT an "
-          "observed local measurement. Identity characteristics (age/sex/race) are excluded by policy.")
+          "observed local measurement. Identity characteristics (age/sex/race) are excluded by policy. "
+          "Model M5 also adjusts for each area's CDC PLACES mental-distress and smoking shares, using "
+          "effects GSS measured on narrow samples: mental distress among employed respondents only "
+          "(the GSS work module), smoking in 1987 only. They move an area only where its shares "
+          "depart from what its health mix implies: in an Illinois test, under a point for 90% of "
+          "tracts and at most 2.3 points. See METHODOLOGY §2.")
 
 METRICS = {
     "modeled_happiness_index": {
@@ -240,6 +245,23 @@ CI_NOTE = {
 }
 
 
+# The happiness spec's own note: its fits are survey-weighted with cluster-robust covariance (the
+# outcomes fits, which share CI_NOTE, are not yet), and its calibration is not redone per draw.
+HAPPINESS_CI_NOTE = {
+    "level": 0.90,
+    "scope": "model_coefficient",
+    "note": ("A 90% interval over the sampling uncertainty of the fitted GSS coefficients "
+             "(survey-weighted by wtssps, cluster-robust by year x stratum x PSU) "
+             "(<metric>_lo/_hi columns). Most of its width is uncertainty in the overall level, "
+             "shared by every area: the published values are benchmarked to the GSS national rate, "
+             "but each Monte Carlo draw is not re-benchmarked, so the interval overstates how "
+             "uncertain an area is relative to others (Illinois test: median width about 3 points "
+             "for pct_very_happy, about 0.9 with per-draw benchmarking). It EXCLUDES the "
+             "PLACES-margin and structural/synthetic uncertainty, so it is neither a lower nor an "
+             "upper bound on total uncertainty. A corrected interval is planned."),
+}
+
+
 # The ATUS models are fit on ATUS diary days and rake no PLACES margin, so CI_NOTE's wording (GSS
 # coefficients, PLACES margins) does not describe them.
 ATUS_CI_NOTE = {
@@ -263,7 +285,8 @@ def write_spec(out_dir, geographies, *, vintage: str, model_key: str, gss_years:
     spec = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     spec.update({
         "contract": CONTRACT, "source": SOURCE, "synthetic_estimate": True, "caveat": CAVEAT,
-        "acs_vintage": vintage, "model": model_key, "gss_years": gss_years, "confidence_interval": CI_NOTE,
+        "acs_vintage": vintage, "model": model_key, "gss_years": gss_years,
+        "confidence_interval": HAPPINESS_CI_NOTE,
     })
     if calibration is not None:
         prev = spec.get("calibration", {}).get("offsets", {})

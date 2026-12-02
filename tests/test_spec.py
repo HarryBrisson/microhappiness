@@ -54,3 +54,13 @@ def test_debug_runs_default_away_from_national():
     assert default_out_dir("17", "tract") == Path("data/states_17")
     assert default_out_dir("17,18", "tract") == Path("data/states_17_18")
     assert default_out_dir("17", "zcta") == Path("data/national")   # --states is tract only
+
+
+def test_happiness_spec_states_what_its_intervals_and_m5_cover(tmp_path):
+    """The happiness CI note describes the design-based fit and the level uncertainty calibration
+    leaves in the bounds; the caveat names the M5 graft samples (plan.md §2.6)."""
+    write_spec(tmp_path, ["tract"], vintage="2022", model_key="m5", gss_years="1972-2024")
+    spec = json.loads((tmp_path / "aggregation_spec.json").read_text())
+    note = spec["confidence_interval"]["note"]
+    assert "cluster-robust" in note and "re-benchmarked" in note
+    assert "employed" in spec["caveat"] and "1987" in spec["caveat"]

@@ -322,10 +322,33 @@ Record the current state so every later change can be compared against it.
       `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
       (`atus_outcomes.py` has no `--states`.)
 
-### 2.6 Open decision: the M5 graft samples (not implemented here)
-Found in Phase 1 (2026-11-26); both predate this branch. Flag for discussion; do not change in
-this pass. Phase 3 step 4 (M4 instead of M5) measures how much M5 moves the estimates, which sets
-how much either issue can matter.
+### 2.6 The M5 graft samples — decided 2026-12-01: centre the grafts (option (e))
+Found in Phase 1 (2026-11-26); both predate this branch. Phase 3 step 4 (M4 instead of M5)
+measured how much M5 moves the estimates, which sets how much either issue can matter.
+
+**Decision and what was done (2026-12-01).** Option (e), centring, in this branch; the two sample
+problems below are kept and documented (option (a) for both).
+- [x] `estimate.build_seed_m5` and `_draw_predictions` use coef × (extra − P(extra | health))
+      (`estimate._graft_deviation`); `_draw_predictions` takes `cond`. Tests:
+      `tests/test_m5_centring.py` (M5 sub-cells average back to M4; draws centred like the point
+      estimate; seed weights carry the same P(extra | health)) and the draw-spread test in
+      `test_design_variance.py` (graft variance × the squared centred regressor).
+- [x] `diagnostics/delta_breakdown.py`: production is centred; "raw" re-implements the old grafts.
+- [x] IL run (`data/il_debug/centred/`), compared with `data/il_debug/phase2_final/`: δ 3.454 /
+      1.765 → −0.117 / −1.273, as the breakdown predicted; published values move p5–p95 −0.44 to
+      +0.30 (pct), −0.21 to +0.36 (index), max 1.0 (Spearman 0.9997); rake converges everywhere;
+      r(index, depression) −0.207.
+- [x] CI widths: median pct_very_happy 2.13 → 3.09, index 1.80 → 1.88 (p95 2.65 → 2.34). Cause: the
+      intervals are mostly uncertainty in the common level, because calibration shifts the bounds
+      but is not redone per draw; centring multiplies the uncertain 1987 smoking coefficient by
+      the gap between its 34–39% smoking share and today's PLACES 12%. With per-draw calibration
+      (IL check, 400 draws) widths are 0.89 / 0.58 centred and 0.78 / 0.60 raw. Decided (option 1):
+      keep centring, document the wider intervals, fix the CI method in Phase 4.
+- [x] Documented: METHODOLOGY §1a (the mental-health item is asked of employed respondents only),
+      §2 "How M5 is built" (grafts, conditional independence, centring, both sample limitations,
+      how much M5 matters), §4 step 5 (what the intervals cover). Spec: `publish.CAVEAT` names
+      the M5 graft samples; the happiness spec uses its own `HAPPINESS_CI_NOTE` (design-based fit;
+      most width is level uncertainty; neither a lower nor an upper bound). Test in `test_spec.py`.
 
 **Mental health is learned from workers only.**
 - GSS asks `mntlhlth` in the Quality of Working Life module, which goes only to people who work.
@@ -420,7 +443,7 @@ Found by the §2.1 margin consistency check (2026-12-01).
   ACS married and employment include group quarters. Both predate this change (B11001 gave the
   same 24/24); record them in METHODOLOGY in Phase 3.
 
-**Phase 2 done 2026-12-01** (§2.1–2.3, §2.5, §2.7; §2.4 and §2.6 stay open decisions). `pytest`:
+**Phase 2 done 2026-12-01** (§2.1–2.3, §2.5, §2.7; §2.4 stays open; §2.6 was decided and done afterwards). `pytest`:
 58 passed. Final IL debug run (all of Phase 2): `data/il_debug/phase2_final/`. IL debug run in `data/il_debug/phase2/` (Phases 1+2), compared with `data/il_debug/phase1/`.
 - §2.1: `acs.SEPARATED` (B12001_007E/_016E, labels checked against the Census API: "Now married:
   Married, spouse absent: Separated") is subtracted from married in `_margins_from_frame`, so both
@@ -502,6 +525,7 @@ file is missing.
 | No missing HAPPY in any fit | `test_missing_outcome.py` | Graft coefficients and SEs are identical with and without respondents whose HAPPY is missing. |
 | Married aligned; `adult_pop` is 18+ | `test_margins.py` | ACS married share subtracts separated and is a share of adults 18+ (15–17 cells removed); GSS separated and missing MARITAL are not "married"; PLACES `adult_pop` uses `totalpop18plus`, KY/PA use ACS; the national total is 240–280M. |
 | Living alone is a share of adults; margin years | `test_margins.py` | The ACS lives_alone margin is B09021 (adults 18+ in households) with no B11001 left; GSS lives_alone is HOMPOP == 1; ACS years before 2015 fail before any fetch. |
+| M5 grafts centred (§2.6) | `test_m5_centring.py` | Each M4 cell's M5 sub-cells average back to its M4 prediction (index exactly, pct on the log-odds scale); the CI draws are centred like the point estimate. |
 | Offsets per geography | `test_spec.py` | Tract then ZCTA runs keep both offsets; re-running one replaces only its own. |
 | Weighted prediction mean equals weighted actual (§1.6) | `test_real_gss.py` | On the real file, the weighted mean prediction equals the weighted outcome mean exactly. |
 | Cluster id matches the GSS design (§1.1) | `test_real_gss.py` | Per-year strata and cluster counts on the real file match §1.1; no design codes in 1972–74; no cluster spans years. |
@@ -560,20 +584,27 @@ fixes.
       | 2 + married excludes separated (§2.1) | 3.913 | +0.175 | 2.135 | +0.134 |
       | 3 + married 18+ (§2.1) | 3.592 | −0.321 | 1.908 | −0.227 |
       | 4 + lives_alone per adult (§2.7) | 3.434 | −0.157 | 1.761 | −0.147 |
-      | 5 + adult_pop 18+ (§2.2) = production | 3.454 | +0.020 | 1.765 | +0.004 |
+      | 5 + adult_pop 18+ (§2.2) | 3.454 | +0.020 | 1.765 | +0.004 |
+      | 6 + centred grafts (§2.6) = production | −0.117 | −3.571 | −1.273 | −3.038 |
 
       Each change alone against the baseline (pct / index): weighted fits −0.322 / −0.805;
       married excludes separated +0.189 / +0.143; married 18+ −0.142 / −0.097; lives_alone per
-      adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002. T is 31.026 / 58.865 in every row,
-      so every change works through the modeled mean.
+      adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002; centred grafts −3.711 / −3.328. T is
+      31.026 / 58.865 in every row, so every change works through the modeled mean.
 
-      | Diagnostic, on top of production (IL) | δ pct | vs production | δ index | vs production |
+      Diagnostics as first run (production then = row 5, uncentred grafts):
+
+      | Diagnostic, on top of row 5 (IL) | δ pct | vs row 5 | δ index | vs row 5 |
       |---|---|---|---|---|
       | D1 T on the fit sample | 2.261 | −1.193 | 1.902 | +0.136 |
       | D2 M4 instead of M5 | 0.575 | −2.879 | −0.787 | −2.552 |
       | D3 T = 2018–2024 | −3.595 | −7.049 | −5.136 | −6.901 |
       | D4 equal weight per year | 3.979 | +0.525 | 2.173 | +0.407 |
       | D5 M4 and T on the fit sample | −0.618 | −4.072 | −0.650 | −2.416 |
+
+      Rerun on top of production after centring (row 6): D1 T on the fit sample −1.310 / −1.137;
+      D2 M4 0.575 / −0.787; D3 T = 2018–2024 −7.166 / −8.175; D4 equal weight per year 0.350 /
+      −0.866; D5 −0.618 / −0.650.
 
       Reading: the Phase 1–2 fixes moved δ from 4.06 to 3.45 (pct). Of what is left, about 2.9
       points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentred graft terms
@@ -608,16 +639,14 @@ fixes.
         `build_panel` as a diagnostic only. State that 2021 is not flagged or down-weighted
         (§2.4).
       - §4 step 1: the fit is now weighted by `wtssps` (not `WTSSALL`) with cluster-robust
-        covariance; step 5: CIs cover coefficient uncertainty only, margin uncertainty is
-        Phase 4.
+        covariance. (Step 5, what the intervals cover, was written with §2.6.)
       - Penlight section: the published table is `geoid, happiness_index, happiness_index_lo,
         happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
         there are no `year` or `se` columns.
-      - Document the M5 graft samples (2.6), whatever is decided: the mental-health graft and
-        P(mental_health | health) come from the GSS work module (employed respondents only) and
-        are applied to all adults; the smoking graft is fit on 1987 alone, while
-        P(smoker | health) uses 1977–1994.
-- [ ] Update the `CI_NOTE`/caveat text in `publish.py` (CIs now design-based) and report §10.
+      - (The M5 graft samples were documented with §2.6, in §2 "How M5 is built".)
+- [ ] Update report §10. (The happiness spec's CI note and caveat were updated with §2.6:
+      `publish.HAPPINESS_CI_NOTE`. The shared `CI_NOTE` still serves the outcomes spec, whose fits
+      are not yet weighted; revisit it with the outcomes item below.)
 - [ ] Check whether `outcomes.py` and `atus_outcomes.py` fits have the same unweighted pattern;
       record findings, together with the `fillna(1.0)` copies (1.5), the outcomes/ATUS offset
       overwrite (2.3) and `temporal.py`'s unweighted fits, but fix them in a separate change.
@@ -629,6 +658,11 @@ Only after Phases 1–3 are merged:
 - Pull ACS MOEs (the `M`-suffix variables) alongside the estimates.
 - Implement the joint Monte Carlo (report Algorithm 2) or the first-order approximation
   (Proposition 1), using the new design-based coefficient covariance.
+- Redo the calibration in every draw, so the intervals stop carrying the common-level uncertainty
+  the published values don't have (§2.6: IL median pct_very_happy width 3.09 → about 0.9), and
+  add the target T's own sampling error. This needs every area's draws kept until the national
+  per-draw level is known (82k tracts × 200 draws). Update `HAPPINESS_CI_NOTE` and METHODOLOGY §4
+  step 5 to match.
 
 ## Acceptance criteria
 

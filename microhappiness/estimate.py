@@ -141,7 +141,20 @@ def margin_error(masks, w, margins) -> float:
 # we GRAFT: estimate each one's coefficient on its OWN co-observed sample, add it to the M4 linear
 # predictor, and extend the seed by conditional independence given health (P(extra | health) from the
 # observed sub-sample). Honest about its limits: mental adds ~+0.013, smoking ~+0.004 (a level marker).
+#
+# The graft terms are CENTRED: M4 + coef * (extra - P(extra=1 | health)). M4 is fit without the
+# extras, so its prediction for a cell already averages over the cell's mental distress and smoking;
+# adding coef * extra on top counted their effect twice (about -3 points on the seed mean, more in
+# fair/poor-health cells). Centred, each M4 cell averages back to its M4 prediction over its seed
+# sub-cells (exactly for the index; on the logit scale for pct), and an area moves only where its
+# raked share departs from the GSS share given health (plan.md §2.6, METHODOLOGY §2).
 M5_EXTRA = ("mental_health", "smoker")
+
+
+def _graft_deviation(seed, extra: str, cond) -> np.ndarray:
+    """extra - P(extra=1 | health) per seed cell: the centred graft regressor."""
+    return (seed[extra].to_numpy(dtype=float)
+            - seed["health"].map(cond[extra]).to_numpy(dtype=float))
 
 
 def fit_models_m5(gss_binned):
@@ -165,11 +178,11 @@ def fit_models_m5(gss_binned):
     return logit, ols, coef, cond, bse, n_fit
 
 
-def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
+def _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed):
     """Monte-Carlo per-cell predictions over the fitted coefficient uncertainty (fixed seed cells).
 
     Returns (preds_pct, preds_idx) each (n_cells × n_draws): the M4 design × drawn coefficients +
-    drawn graft terms. Raking weights don't depend on coefficients, so a tract's CI is just
+    drawn graft coefficients × the centred graft regressors (_graft_deviation). Raking weights don't depend on coefficients, so a tract's CI is just
     w · preds-percentiles — cheap to evaluate per area."""
     import numpy as np
     from microhappiness._design import seed_design
@@ -179,7 +192,7 @@ def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
     assert list(ols.params.index) == list(logit.params.index), "OLS draws reuse the logit design"
     bL = rng.multivariate_normal(logit.params.to_numpy(), logit.cov_params().to_numpy(), n_draws)
     bO = rng.multivariate_normal(ols.params.to_numpy(), ols.cov_params().to_numpy(), n_draws)
-    mh, sm = seed["mental_health"].to_numpy(), seed["smoker"].to_numpy()
+    mh, sm = _graft_deviation(seed, "mental_health", cond), _graft_deviation(seed, "smoker", cond)
     gmL = rng.normal(coef["mental_health"][0], bse["mental_health"][0], n_draws)
     gsL = rng.normal(coef["smoker"][0], bse["smoker"][0], n_draws)
     gmO = rng.normal(coef["mental_health"][1], bse["mental_health"][1], n_draws)
@@ -191,7 +204,9 @@ def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
 
 
 def build_seed_m5(gss_binned, logit, ols, coef, cond):
-    """Extend the M4 seed with mental/smoking dimensions (cond. independent given health) + predictions."""
+    """Extend the M4 seed with mental/smoking dimensions (cond. independent given health) + predictions.
+
+    Graft terms are centred on P(extra=1 | health) (see the M5 comment above)."""
     base = build_seed(gss_binned)
     base["_lin"] = logit.predict(base, which="linear")   # M4 logit linear predictor
     base["_idx"] = ols.predict(base)                  # M4 index
@@ -202,8 +217,10 @@ def build_seed_m5(gss_binned, logit, ols, coef, cond):
             for sm in (0.0, 1.0):
                 pm = cond["mental_health"][h] if mh == 1 else 1 - cond["mental_health"][h]
                 ps = cond["smoker"][h] if sm == 1 else 1 - cond["smoker"][h]
-                lin = c["_lin"] + coef["mental_health"][0] * mh + coef["smoker"][0] * sm
-                idx = c["_idx"] + coef["mental_health"][1] * mh + coef["smoker"][1] * sm
+                dm = mh - cond["mental_health"][h]          # centred graft regressors
+                ds = sm - cond["smoker"][h]
+                lin = c["_lin"] + coef["mental_health"][0] * dm + coef["smoker"][0] * ds
+                idx = c["_idx"] + coef["mental_health"][1] * dm + coef["smoker"][1] * ds
                 row = {p: c[p] for p in PREDICTORS}
                 row.update(mental_health=mh, smoker=sm, _w=c["_w"] * pm * ps,
                            pct_very=100.0 / (1.0 + np.exp(-lin)), index=idx)
@@ -216,7 +233,7 @@ def fit_m5(gss_binned, *, n_draws=200, rng_seed=0):
     logit, ols, coef, cond, bse, n_fit = fit_models_m5(gss_binned)
     seed = build_seed_m5(gss_binned, logit, ols, coef, cond)
     masks = precompute_masks({p: seed[p].to_numpy() for p in (*PREDICTORS, *M5_EXTRA)})
-    preds_pct, preds_idx = _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed)
+    preds_pct, preds_idx = _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed)
     return (masks, seed["_w"].to_numpy(), seed["index"].to_numpy(), seed["pct_very"].to_numpy(),
             n_fit, len(seed), coef, preds_pct, preds_idx)
 
