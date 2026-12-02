@@ -312,6 +312,9 @@ Record the current state so every later change can be compared against it.
     (`outcomes.CALIBRATION_YEARS`, METHODOLOGY §5a), so happiness and the other GSS outcomes are
     currently calibrated to different periods.
   - Pooling: equal weight per year (MR52, option (c)) gives T = 31.91 instead of 31.03.
+  - Phase 3 δ breakdown (IL): a 2018–2024 T makes δ −3.60 / −5.14 (pct / index) instead of
+    3.45 / 1.77: published levels would drop about 7 points. T on the fit sample (1985–2024
+    complete cases) instead of all 1972–2024 respondents lowers δ pct by 1.19 (index +0.14).
 
 ### 2.5 Keep debug runs out of `data/national`
 - [x] In `run.py` and `outcomes.py`, default `--out-dir` to `data/national` only when `--states`
@@ -354,6 +357,36 @@ how much either issue can matter.
   parts use one sample; (c) refit the graft without home ownership to use 1977–1994 (a different
   conditioning set from M4); (d) drop the smoking margin (the comment above `M5_EXTRA` in
   `estimate.py` says "smoking ~+0.004 (a level marker)", without naming the measure).
+
+**Evidence from the Phase 3 δ breakdown (IL, 2026-12-01; details there).**
+- After calibration, M5 and M4 give nearly the same tract values: Pearson 0.996 (pct_very_happy)
+  and 0.997 (index); 80% of tracts stay in the same decile and none moves two or more. The
+  M5 − M4 shift has p5–p95 −0.6 to +0.55 (pct) and −1.1 to +0.75 (index), max 1.7 / 3.2 points,
+  and tracks PLACES MHLTH (r −0.98) and CSMOKING (r −0.95). So the graft-sample problems above
+  affect the map only through that small, mental-distress-driven shift.
+- M5 also lowers the level by about 3 points before calibration, and that is most of δ: the graft
+  terms are added on top of the M4 linear predictor, whose intercept already averages over
+  mental distress and smoking, so their effect is counted twice. Unraked seed mean: M4 29.82 /
+  59.00, M5 26.65 / 55.86 (pct / index); centring each graft term on P(extra | health) gives
+  30.31 / 59.00. Calibration removes the level shift, so published levels are unaffected, but δ
+  mostly measures this, not a data problem. Option (e): centre the grafts.
+- Option (e) measured on IL (`delta_breakdown` row D6, per-area values in
+  `data/il_debug/delta_breakdown_areas/`; point estimates, before calibration, compared after
+  removing each run's weighted mean):
+  - Map: almost unchanged. Against production M5, Pearson and Spearman 0.9997–0.9998; 95% of
+    tracts stay in the same decile, none moves two or more; shift p5–p95 −0.44 to +0.30 (pct)
+    and −0.21 to +0.36 (index), max about 1 point. The index shift is exactly linear in the
+    tract's fair/poor health share (r 1.00): centring removes the extra health penalty the
+    double count added (−5.0 vs −2.6 index points for fair/poor vs good-health cells), so the
+    index spread narrows (sd 4.19 → 4.03). The pct shift is smaller and mixed (logit scale).
+  - δ: 3.45 / 1.77 → −0.12 / −1.27. Not zero because the PLACES margins differ from the GSS
+    shares the grafts are centred on: given IL's health mix, the grafts expect 10.9% mental
+    distress and 34.6% smokers, but IL PLACES is 15.9% and 12.4%. Index: −12.2 × 0.050
+    + 4.95 × 0.222 = +0.49, exactly the centred-minus-M4 gap (60.14 vs 59.65). Most of it is
+    smoking, i.e. the 1987 smoking share against today's.
+  - Convergent validity unchanged: r(index, depression) −0.207 (production −0.204, M4 −0.150).
+- Convergent validity is higher with M5 (r(index, depression) −0.204 vs −0.150 for M4), but that
+  is partly by construction: M5 rakes to PLACES MHLTH, which is close to depression.
 
 ### 2.7 Living alone: a share of adults, not of households
 Found by the §2.1 margin consistency check (2026-12-01).
@@ -513,6 +546,44 @@ fixes.
       ACS/PLACES margin moves δ, which points to the margins as the source of what the steps
       above leave unexplained. §1.6 leaves about 2.7 points of tract δ unexplained; this table
       attributes it. Report the table in the PR description.
+      IL done 2026-12-01 with `diagnostics/delta_breakdown.py` instead of one CLI run per step:
+      the committed code only has the fixed behaviour, so the script switches each fix on or off
+      in one process (the pre-fix behaviour re-implemented from 6069b99 / e5ca41d). Its baseline
+      row reproduces the Phase 0 IL offsets (4.060 / 2.807) and its production row the current
+      pipeline's (3.454 / 1.765); the M4 row matches a real `--model m4` run
+      (`data/il_debug/m4/`). Table: `data/il_debug/delta_breakdown.csv`. δ (pct / index):
+
+      | Cumulative step (IL) | δ pct | change | δ index | change |
+      |---|---|---|---|---|
+      | 0 baseline (Phase 0 code) | 4.060 | | 2.807 | |
+      | 1 + weighted fits (Phase 1) | 3.738 | −0.322 | 2.001 | −0.805 |
+      | 2 + married excludes separated (§2.1) | 3.913 | +0.175 | 2.135 | +0.134 |
+      | 3 + married 18+ (§2.1) | 3.592 | −0.321 | 1.908 | −0.227 |
+      | 4 + lives_alone per adult (§2.7) | 3.434 | −0.157 | 1.761 | −0.147 |
+      | 5 + adult_pop 18+ (§2.2) = production | 3.454 | +0.020 | 1.765 | +0.004 |
+
+      Each change alone against the baseline (pct / index): weighted fits −0.322 / −0.805;
+      married excludes separated +0.189 / +0.143; married 18+ −0.142 / −0.097; lives_alone per
+      adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002. T is 31.026 / 58.865 in every row,
+      so every change works through the modeled mean.
+
+      | Diagnostic, on top of production (IL) | δ pct | vs production | δ index | vs production |
+      |---|---|---|---|---|
+      | D1 T on the fit sample | 2.261 | −1.193 | 1.902 | +0.136 |
+      | D2 M4 instead of M5 | 0.575 | −2.879 | −0.787 | −2.552 |
+      | D3 T = 2018–2024 | −3.595 | −7.049 | −5.136 | −6.901 |
+      | D4 equal weight per year | 3.979 | +0.525 | 2.173 | +0.407 |
+      | D5 M4 and T on the fit sample | −0.618 | −4.072 | −0.650 | −2.416 |
+
+      Reading: the Phase 1–2 fixes moved δ from 4.06 to 3.45 (pct). Of what is left, about 2.9
+      points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentred graft terms
+      lower the modeled level. About 1.2 is T's wider sample (D1: 1972–84 respondents were
+      happier and are not in the fit). With both removed (D5) δ is −0.6 / −0.65, which is about
+      what is left for how Illinois differs from the nation and for margin gaps. Margin
+      consistency (national margin minus GSS recent, after Phase 2): married −0.2, lives_alone
+      −2.7, employed +0.9, unemployed −2.6, income top bracket +8.9, health −6.4
+      (`data/il_debug/margin_consistency_after_2_1_18plus.csv`).
+      Still to do: the final cumulative row on a national run.
 - [ ] National tract and ZCTA runs (with `--checkpoint-dir`); compare offsets, the national
       median, and the CI-width distribution against Phase 0 (`diagnostics.compare_outputs`).
 - [ ] Run `diagnostics/check_outputs.py` on the national outputs and apply the
