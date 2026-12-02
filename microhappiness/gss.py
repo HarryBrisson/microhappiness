@@ -117,7 +117,10 @@ def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:
             v = pd.to_numeric(out[col], errors="coerce")
             out[col] = v.where((v >= lo) & (v <= hi))
 
-    # marital -> {married, prev_married, never_married} to match ACS B12001 collapsing.
+    # marital -> {married, prev_married, never_married}. "married" is MARITAL=1 only: separated (4)
+    # goes to prev_married. The ACS side matches it: acs.MARRIED is B12001 "Now married" minus the
+    # separated lines (acs.SEPARATED), i.e. married, not separated, in both. (B12001's universe is
+    # 15+, GSS's 18+; not aligned.)
     out["marital"] = out["marital"].map({
         1: "married", 2: "prev_married", 3: "prev_married", 4: "prev_married", 5: "never_married",
     })
@@ -148,7 +151,7 @@ def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:
     # GNH-domain candidates, each fittable in GSS AND reproducible locally (ACS):
     if "dwelown" in out:                                            # material wellbeing  <-> ACS B25003
         out["home_owner"] = out["dwelown"].map({1: 1, 2: 0, 3: 0}).astype("Int64")
-    if "hompop" in out:                                            # social connectedness <-> ACS B11001
+    if "hompop" in out:                                            # social connectedness <-> ACS B09021
         hp = pd.to_numeric(out["hompop"], errors="coerce")
         out["lives_alone"] = (hp == 1).where(hp >= 1).astype("Int64")
     if "childs" in out:                                            # material/social      <-> ACS B09002

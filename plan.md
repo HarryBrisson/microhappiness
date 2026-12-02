@@ -233,56 +233,68 @@ Record the current state so every later change can be compared against it.
 ## Phase 2 — Other point-estimate fixes
 
 ### 2.1 Align "married" between GSS and ACS
-- [ ] ACS B12001 "Now married" (`_004E`, `_013E`) includes separated, while the GSS recode puts
+- [x] ACS B12001 "Now married" (`_004E`, `_013E`) includes separated, while the GSS recode puts
       separated (MARITAL = 4) in `prev_married`. Subtract the separated lines (male `_007E`, female
       `_016E`; verify against the Census API variable labels first) so both sides mean "married,
       not separated". The change goes in `acs.MARRIED` (`acs.py:22`, pulled via `_VARS`) and
       `_margins_from_frame` (`acs.py:109`); both the keyed API path and the summary-file path use
       them, so one edit covers both.
-- [ ] Update the comment at `gss.py:101` to state the alignment explicitly.
-- [ ] Fix `bin_gss` turning missing MARITAL into "not married": `(marital == "married")` is False
+- [x] Update the comment at `gss.py:101` to state the alignment explicitly.
+- [x] Fix `bin_gss` turning missing MARITAL into "not married": `(marital == "married")` is False
       for NaN. The file has 66 respondents with missing MARITAL; 13 of them are in the fit sample
       as unmarried. Keep them missing so `dropna` excludes them (found while writing the tests).
-- [ ] Note in METHODOLOGY that B12001's universe is 15+ while GSS is 18+ (not fixed here).
+- [x] B12001's universe is 15+ while GSS is 18+. First planned as a METHODOLOGY note; fixed
+      exactly instead (2026-12-01): `acs.MARRIED_15_17` (B12002_020/051/113/144E, married not
+      separated, 15–17, each sex) comes off the numerator and `acs.POP_15_17` (B01001_006/030E)
+      off the denominator. B01001's 15–17 counts equal the sum of B12002's 15–17 cells (US 2022:
+      6,577,849 male, 6,259,635 female), and the codes are the same in the 2015–2023 metadata.
+      Six variables added to `_VARS` (36, under the API's 50). Test in `test_margins.py`.
+- [x] Employment (B23025) is 16+ and has no exact 18+ cut: B23001 and B23027 start with a 16–19
+      band, and no ACS employment table splits at 18. Documented in METHODOLOGY §4a as a known
+      limitation; an approximate cut was rejected (about a point, not clearly closer to GSS).
 - WTSSPS is itself raked to "Currently married / Not currently married" (MR137), using CPS ASEC
   and ACS controls (2021–22: the 2019 5-year ACS PUMS). MR137 does not say whether separated
   counts as currently married. Weighted GSS shares, from the local file: 2022 married 50.2%,
   separated 2.4%; 2024 married 51.1%, separated 2.4%.
-- [ ] Confirm the control definition. PUMS `MAR` codes separated (4) apart from married (1), so
+- [x] Confirm the control definition. PUMS `MAR` codes separated (4) apart from married (1), so
       the control most likely excludes separated, which matches the GSS recode. Check the ACS
       2019 5-year 18+ share with `MAR == 1` against the weighted GSS 2021–22 married share
       (about 50%). If they match, record that the GSS side already means "married, not
       separated" by construction.
-- [ ] Add a national margin consistency check (`diagnostics/`): for each predictor (married,
+- [x] Add a national margin consistency check (`diagnostics/`): for each predictor (married,
       employment, home_owner, lives_alone, income4, health), compare the weighted GSS share for
       recent years with the population-weighted national ACS/PLACES margin. For married this
-      measures the 15+ vs 18+ universe gap that is not fixed here. Large gaps on any predictor
+      measured the 15+ vs 18+ universe gap (fixed above). Large gaps on any predictor
       feed δ, so run it before and after 2.1 and include it in the Phase 3 δ breakdown.
 
 ### 2.2 Use adult population, not total population
-- [ ] `places.py:55` stores PLACES `totalpopulation` (all ages) as `adult_pop`. The published tract
+- [x] `places.py:55` stores PLACES `totalpopulation` (all ages) as `adult_pop`. The published tract
       CSV's `adult_pop` sums to 327.7M (report §10); the current PLACES cache sums to 331.0M for
       tracts and 313.9M for ZCTAs. The US 18+ population is about 260M. The `places.py` docstring
       (line 15) wrongly says `totalpopulation` is the adult population; fix it.
-- [ ] Both 2025 releases (tract `cwsq-ngmh`, ZCTA `qnzd-25i4`) have a `totalpop18plus` field
+- [x] Both 2025 releases (tract `cwsq-ngmh`, ZCTA `qnzd-25i4`) have a `totalpop18plus` field
       (checked 2026-11-15). Add it to the `$select` (`places.py:49`) and use it for `adult_pop`.
-- [ ] The 2023 tract release (`em5e-5hvn`) used for the KY/PA backfill has no `totalpop18plus`.
+- [x] The 2023 tract release (`em5e-5hvn`) used for the KY/PA backfill has no `totalpop18plus`.
       For those rows, take 18+ population from ACS B01001 (sum of the 18+ age lines) per tract.
-- [ ] Delete the `data/places_cache/` files so the new field is fetched.
-- [ ] This changes the population weights in the national calibration and any aggregation, so it
+- [x] Delete the `data/places_cache/` files so the new field is fetched.
+- [x] This changes the population weights in the national calibration and any aggregation, so it
       shifts δ.
 
 ### 2.3 Fix how the spec records each run
-- [ ] `publish.write_spec` overwrites `spec["calibration"]` on every run, so the tract offset
+- [x] `publish.write_spec` overwrites `spec["calibration"]` on every run, so the tract offset
       (4.335) is replaced by the ZCTA run's (4.375). Store offsets keyed by geography:
       `{"tract": {...}, "zcta": {...}}`. Re-running one geography replaces only its own offsets.
-- [ ] `publish.write_outcomes_spec` (`spec["outcomes"]["calibration"]`) and
+- [x] `publish.write_outcomes_spec` (`spec["outcomes"]["calibration"]`) and
       `publish.write_atus_spec` (`spec["atus_outcomes"]["calibration"]`) have the same overwrite.
       Record them; fix them with the outcomes work (Phase 3, last item).
 - The happiness metrics listing every layer in the spec is fixed upstream (a8c68ee, with
   `tests/test_publish.py`).
-- [ ] `write_atus_spec` reuses the GSS `CI_NOTE` (`publish.py:225`), which says the interval comes
+- [x] `write_atus_spec` reuses the GSS `CI_NOTE` (`publish.py:225`), which says the interval comes
       from "the fitted GSS coefficients"; the ATUS model is fit on ATUS. Give ATUS its own note.
+- [x] The per-geography offsets change the spec format: top-level `calibration.offsets` was
+      `{metric: offset}` and is now `{geography: {metric: offset}}`. Document it where readers of
+      the spec will look (METHODOLOGY, "Integration with Penlight"). The outcomes and ATUS
+      `calibration.offsets` stay flat until their fix.
 
 ### 2.4 Open decision (not implemented here)
 - The target T pools all GSS years 1972–2024 (`calibrate.gss_national`, called at `run.py:89`), while the ACS margins are 2022 and the
@@ -302,7 +314,7 @@ Record the current state so every later change can be compared against it.
   - Pooling: equal weight per year (MR52, option (c)) gives T = 31.91 instead of 31.03.
 
 ### 2.5 Keep debug runs out of `data/national`
-- [ ] In `run.py` and `outcomes.py`, default `--out-dir` to `data/national` only when `--states`
+- [x] In `run.py` and `outcomes.py`, default `--out-dir` to `data/national` only when `--states`
       is `all`; otherwise default to `data/states_<fips>` (e.g. `data/states_17`). An explicit
       `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
       (`atus_outcomes.py` has no `--states`.)
@@ -343,6 +355,88 @@ how much either issue can matter.
   conditioning set from M4); (d) drop the smoking margin (the comment above `M5_EXTRA` in
   `estimate.py` says "smoking ~+0.004 (a level marker)", without naming the measure).
 
+### 2.7 Living alone: a share of adults, not of households
+Found by the §2.1 margin consistency check (2026-12-01).
+- GSS `lives_alone` is HOMPOP == 1: the respondent is the only person in the household, so it is
+  a share of adults. The ACS margin was B11001_008 / B11001_001, one-person households over all
+  households: the same event, but a share of households. Each one-person household holds one
+  adult and other households about 2.3, so the household share is about twice the adult share
+  (national 28.3% vs 14.2%; IL tracts: median ratio 1.94, 10th–90th percentile 1.63–2.31). The
+  fit is unaffected; the rake was aiming at the wrong target, and by a factor that varies by area.
+- Options considered: (a) B11001_008 over the B01001 18+ population: the denominator includes
+  group quarters (prisons, dorms, nursing homes), whose residents cannot live alone and are not
+  in the GSS frame, so prison and college tracts would get shares near zero; it would need the
+  group-quarters population (B26001) subtracted. (b) ACS B09021 (living arrangements of adults),
+  universe "population 18 years and over in households", which matches the GSS household frame;
+  its "lives alone" count equals B11001_008 in 99.5% of IL tracts (US 35.55M both). Chosen: (b).
+- [x] `acs.LIVES_ALONE` = B09021_002E / B09021_001E replaces B11001 in `_VARS` and
+      `_margins_from_frame`, so both ACS paths use it; the ACS cache key changed and all states
+      were refetched.
+- [x] B09021 starts with the 2015 5-year ACS (2010–2014 return 404). `acs.check_margin_year`
+      raises for earlier years in `fetch_acs_margins` and `fetch_acs_margins_sf`, and `run.py`,
+      `outcomes.py` and `atus_outcomes.py` call it right after parsing `--acs-year`, before the fit.
+      Production runs use 2022, so only `diagnostics/build_panel.py` was affected: its default
+      start year moves from 2013 to 2015 (2015 5-year still uses 2010 tracts, so the crosswalk
+      applies).
+- [x] Tests (`test_margins.py`): the ACS share is B09021 adults, with no B11001 left in `_VARS`;
+      the GSS recode is HOMPOP == 1 with missing HOMPOP missing; years before 2015 fail before any
+      fetch on both paths; 2015 is accepted.
+- Known limitations, not fixed here: in tracts with a tiny household population the share can be
+  0 or 1 (the Folsom prison tract 06067988300 has 24 household adults, all living alone). Such
+  tracts also mix universes: lives_alone, tenure and income describe household residents, while
+  ACS married and employment include group quarters. Both predate this change (B11001 gave the
+  same 24/24); record them in METHODOLOGY in Phase 3.
+
+**Phase 2 done 2026-12-01** (§2.1–2.3, §2.5, §2.7; §2.4 and §2.6 stay open decisions). `pytest`:
+58 passed. Final IL debug run (all of Phase 2): `data/il_debug/phase2_final/`. IL debug run in `data/il_debug/phase2/` (Phases 1+2), compared with `data/il_debug/phase1/`.
+- §2.1: `acs.SEPARATED` (B12001_007E/_016E, labels checked against the Census API: "Now married:
+  Married, spouse absent: Separated") is subtracted from married in `_margins_from_frame`, so both
+  ACS paths use it; the ACS cache key changed and all states were refetched. `bin_gss` keeps
+  missing MARITAL missing (fit n 20,140 → 20,127).
+- §2.1 control definition: inconclusive but not needed. ACS 2019 5-year 18+ (B12002) married,
+  not separated, is 50.4% (52.5% with separated); GSS 2021–22 weighted MARITAL=1 is 50.1% (52.7%
+  with separated). Separated is ~2% on both sides, so both definitions match; what matters is
+  that GSS MARITAL=1 matches ACS "married, not separated".
+- §2.1 margin consistency (`diagnostics/margin_consistency.py`; before:
+  `data/baseline/margin_consistency_before_2_1.csv`, after: `data/il_debug/margin_consistency_after_2_1.csv`).
+  National margin minus GSS recent (2018–24) share:
+  - married: −0.6 points before, −2.5 after excluding separated: B12001's 15+ universe
+    (15–17-year-olds are nearly all unmarried) lowered the ACS share, and including separated had
+    happened to offset that. With the 15–17 cells removed: −0.2 (US 2022 18+ share 50.2%; 15+
+    was 47.8%; `data/il_debug/margin_consistency_after_2_1_18plus.csv`).
+  - lives_alone: +11.3 points (ACS 28.3% vs GSS 17.0%; fit sample 14.7%). B11001 is the share of
+    households that are one person; GSS is the share of adults living alone. Fixed in §2.7: with
+    B09021 the national margin is 14.2% (fit sample 14.7%, recent 17.0%; after:
+    `data/il_debug/margin_consistency_after_2_7.csv`).
+  - income4 top bracket +8.9, health (PLACES fair/poor) −6.3, unemployed −2.6; home_owner +0.3.
+- §2.2: `places._pull` requests `totalpop18plus`; KY/PA backfill rows use `places._acs_adult_pop`
+  (`acs.adult_population`: keyed API per state, or the keyless B01001 summary file). Backfill
+  tracts ACS 2022 lacks (2010 tracts) are dropped: 469 of 4,302. The old cache is kept in
+  `data/places_cache_baseline/`; the refetched prevalences are identical to it (CDC made no
+  revisions), so only `adult_pop` and those 469 rows changed. National adult_pop: tract 331.0M →
+  256.0M, ZCTA 313.9M → 244.5M.
+- §2.3: offsets stored per geography (an old flat offsets dict is dropped); ATUS has its own CI
+  note (`publish.ATUS_CI_NOTE`). Tests added in `test_spec.py`.
+- §2.5: `publish.default_out_dir`; `--states` tract runs default to `data/states_<fips>`. Test in
+  `test_spec.py`; CLAUDE.md updated.
+- IL results (Phase 1 → Phases 1+2): δ pct_very_happy 3.738 → 3.928, happiness_index 2.001 →
+  2.136; tract shifts small (median 0.13, p95 0.41 points; r = 0.999); IL adult_pop 12.8M →
+  10.0M; median CI width unchanged (2.11). Convergent validity r(index, depression) −0.212 →
+  −0.204; cumulative from baseline −0.220 → −0.204 (0.016, within the 0.03 tolerance).
+- §2.7 IL run (`data/il_debug/phase2_7/`, compared with `data/il_debug/phase2/`): δ pct_very_happy
+  3.928 → 3.769, happiness_index 2.136 → 1.988; tract shifts very small (median 0.03, p99 0.13,
+  max 0.24 points; Spearman 0.9999); the rake converges in every IL tract (max margin error
+  8e-9); median CI width 2.11 → 2.13; r(index, depression) −0.204 → −0.205. Smaller than
+  expected: the lives_alone coefficient is small (logit −0.08), and the δ change is most of the
+  effect.
+- 18+ married IL run (`data/il_debug/phase2_final/`, compared with `phase2_7/`): δ pct_very_happy
+  3.769 → 3.454, happiness_index 1.988 → 1.765; tract shifts median 0.10, p95 0.26, max 0.64
+  points (Spearman 0.9995); rake converges everywhere (max margin error 7e-9); median CI width
+  2.13; r(index, depression) −0.205 → −0.204. Cumulative from baseline: −0.220 → −0.204.
+- METHODOLOGY §4a (new) lists each margin's universe: married and lives_alone now exact 18+,
+  employment 16+ (no exact cut), tenure/income per household, and the group-quarters caveat.
+- Not done here: national tract/ZCTA runs and the δ breakdown (Phase 3).
+
 ## Tests for the acceptance criteria
 
 The tests are in `tests/` and were written before the fixes. Install with `poetry install --with dev`
@@ -373,7 +467,8 @@ file is missing.
 | Same weights in fit, seed, conditional shares, target | `test_weights.py` | Doubling a respondent's weight gives the same result as listing them twice, for `fit_models`, the grafts, `build_seed`, `cond` and `gss_national`. A missing weight raises `ValueError` in each. |
 | Cluster-robust covariance, used by the MC draws | `test_design_variance.py` | `cluster_id` separates year × stratum × PSU; a fit row without one raises. Fits report `cov_type == "cluster"` with the right number of clusters; the covariance matches a hand-computed sandwich; graft `bse` match a reference weighted cluster fit; the spread of the MC draws per cell equals x'Σx plus the graft variances. |
 | No missing HAPPY in any fit | `test_missing_outcome.py` | Graft coefficients and SEs are identical with and without respondents whose HAPPY is missing. |
-| Married aligned; `adult_pop` is 18+ | `test_margins.py` | ACS married share subtracts separated; GSS separated and missing MARITAL are not "married"; PLACES `adult_pop` uses `totalpop18plus`, KY/PA use ACS; the national total is 240–280M. |
+| Married aligned; `adult_pop` is 18+ | `test_margins.py` | ACS married share subtracts separated and is a share of adults 18+ (15–17 cells removed); GSS separated and missing MARITAL are not "married"; PLACES `adult_pop` uses `totalpop18plus`, KY/PA use ACS; the national total is 240–280M. |
+| Living alone is a share of adults; margin years | `test_margins.py` | The ACS lives_alone margin is B09021 (adults 18+ in households) with no B11001 left; GSS lives_alone is HOMPOP == 1; ACS years before 2015 fail before any fetch. |
 | Offsets per geography | `test_spec.py` | Tract then ZCTA runs keep both offsets; re-running one replaces only its own. |
 | Weighted prediction mean equals weighted actual (§1.6) | `test_real_gss.py` | On the real file, the weighted mean prediction equals the weighted outcome mean exactly. |
 | Cluster id matches the GSS design (§1.1) | `test_real_gss.py` | Per-year strata and cluster counts on the real file match §1.1; no design codes in 1972–74; no cluster spans years. |
@@ -431,7 +526,9 @@ fixes.
       the trend chart's wording; rebase on it if it has merged.)
       `docs/temporal_overfit.png` (`diagnostics.temporal_check`) and
       `docs/panel_chicago_change.png` (`diagnostics.build_panel`) come from `temporal.py`, which
-      has its own unweighted fits, so they don't change in this pass.
+      has its own unweighted fits, so they don't change in this pass. (`build_panel` now starts
+      in 2015, §2.7, so a regenerated panel map would show 2015→2022, not the 2013→2022 in the
+      committed PNG; leave it unless the panel is regenerated for another reason.)
 - [ ] Update METHODOLOGY:
       - §3 (temporal dimension) describes year random effects, `marital×era`/`income×era`
         interactions and a tract × year panel, none of which exists. Rewrite it to describe what
@@ -445,7 +542,6 @@ fixes.
       - Penlight section: the published table is `geoid, happiness_index, happiness_index_lo,
         happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
         there are no `year` or `se` columns.
-      - Note the B12001 15+ universe (2.1).
       - Document the M5 graft samples (2.6), whatever is decided: the mental-health graft and
         P(mental_health | health) come from the GSS work module (employed respondents only) and
         are applied to all adults; the smoking graft is fit on 1987 alone, while

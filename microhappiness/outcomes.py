@@ -36,6 +36,7 @@ trust, and socializing decline secularly, so pooled benchmarks would overstate t
 
 Run (writes outcomes_<geo>.csv + merges the outcome metrics into aggregation_spec.json):
   python -m microhappiness.outcomes --geography tract --out-dir data/national
+  (--states 17 without --out-dir writes data/states_17/, never data/national)
 """
 
 from __future__ import annotations
@@ -303,19 +304,21 @@ def main() -> None:
     from pathlib import Path
 
     from microhappiness import calibrate, cbp, density, provenance
-    from microhappiness.acs import fetch_acs_margins_sf
+    from microhappiness.acs import check_margin_year, fetch_acs_margins_sf
     from microhappiness.binning import bin_gss
     from microhappiness.gss import GSS_COLUMNS, load_gss, recode_predictors
     from microhappiness.places import cache_provenance, fetch_measure
-    from microhappiness.publish import write_outcomes_spec
+    from microhappiness.publish import default_out_dir, write_outcomes_spec
 
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--geography", choices=["tract", "zcta"], default="tract")
     ap.add_argument("--states", default="all", help="'all' or comma-separated FIPS (tract only)")
     ap.add_argument("--gss", default="data/gss_cumulative.dta")
     ap.add_argument("--acs-year", type=int, default=2022)
-    ap.add_argument("--out-dir", default="data/national")
+    ap.add_argument("--out-dir", default=None,
+                    help="default: data/national, or data/states_<fips> for a --states tract run")
     args = ap.parse_args()
+    check_margin_year(args.acs_year)
     geo = args.geography
 
     gss = bin_gss(recode_predictors(load_gss(args.gss, columns=GSS_COLUMNS)))
@@ -363,7 +366,7 @@ def main() -> None:
     offs = calibrate.offsets(full, target)
     full = calibrate.apply_offsets(full, offs)
 
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else default_out_dir(args.states, geo)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"outcomes_{geo}.csv"
     full.to_csv(out, index=False)

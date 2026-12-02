@@ -4,7 +4,7 @@
   python -m microhappiness.run --geography tract --model m5 --out-dir data/national
   # nationwide ZCTAs:
   python -m microhappiness.run --geography zcta --model m5 --out-dir data/national
-  # one state (debug), dumping every stage for a replication diff:
+  # one state (debug; writes data/states_17/ unless --out-dir is given), dumping every stage:
   python -m microhappiness.run --geography tract --states 17 --checkpoint-dir data/checkpoints
 
 Fits the model + seed ONCE, fetches PLACES nationally, then per geography pulls ACS margins (tracts
@@ -22,12 +22,12 @@ import pandas as pd
 
 from microhappiness import calibrate, checkpoints, estimate as est, provenance
 from microhappiness._design import check_design, design_info_of
-from microhappiness.acs import fetch_acs_margins
+from microhappiness.acs import check_margin_year, fetch_acs_margins
 from microhappiness.binning import bin_gss
 from microhappiness.estimate import estimate_state, estimate_state_m5, fit_m5
 from microhappiness.gss import GSS_COLUMNS, load_gss, recode_predictors
 from microhappiness.places import RESOURCE, _TRACT_FALLBACK, cache_provenance, fetch_measure
-from microhappiness.publish import write_spec
+from microhappiness.publish import default_out_dir, write_spec
 
 # 50 states + DC: FIPS -> USPS abbr.
 STATES = {
@@ -48,10 +48,12 @@ def main() -> None:
     ap.add_argument("--states", default="all", help="'all' or comma-separated FIPS (tract only)")
     ap.add_argument("--gss", default="data/gss_cumulative.dta")
     ap.add_argument("--acs-year", type=int, default=2022)
-    ap.add_argument("--out-dir", default="data/national")
+    ap.add_argument("--out-dir", default=None,
+                    help="default: data/national, or data/states_<fips> for a --states tract run")
     ap.add_argument("--checkpoint-dir", default=None,
                     help="write each pipeline stage as small CSV/JSON files here (for replication diffs)")
     args = ap.parse_args()
+    check_margin_year(args.acs_year)   # before the fit, not after it
     geo = args.geography
     ckpt = checkpoints.Checkpoints(args.checkpoint_dir)
 
@@ -99,7 +101,7 @@ def main() -> None:
         ckpt.json("06_published_values", {**checkpoints.summarize(full, value_cols), "target": target,
                                           "calibration_offsets": offsets})
 
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else default_out_dir(args.states, geo)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"happiness_{geo}.csv"
     full.to_csv(out, index=False)

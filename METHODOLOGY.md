@@ -140,7 +140,8 @@ physical environment, culture) as the *breadth checklist* — for each domain, i
 fit on AND a local (ACS/PLACES) source to reproduce? Most fail one side (religion, governance,
 environment, culture have no tract-level reproducible source, or no GSS analog), but the screen
 confirmed two **material/social** additions that clear both bars and the data: **home ownership**
-(GNH material; ACS B25003) and **living alone** (GNH social; ACS B11001). `num_children` and
+(GNH material; ACS B25003) and **living alone** (GNH social; screened on ACS B11001; the raking
+margin is B09021, the share of adults 18+ in households who live alone, from the 2015 ACS on). `num_children` and
 `hours_worked` were screened and disconfirmed (~0), so dropped. The non-reproducible-but-strong
 domains (religion, governance, environment) are candidates for coarse *area-level covariates* later.
 
@@ -176,6 +177,34 @@ ACS 5-yr "years" are overlapping windows — label them as such.
 5. **Uncertainty:** Monte-Carlo simulation over the fitted model (PLACES draws ~1,000 datasets);
    propagate to per-area CIs. GSS's smaller sample → wider intervals than PLACES; set a minimum
    credible reporting geography from the CI widths.
+
+### 4a. Margin universes
+
+The seed is GSS adults (18+, household population), and raking treats every margin as a share of an
+area's adults. The ACS tables do not all count that population (`acs.py`, `binning.py` UNIT NOTE):
+
+| Margin | Source | What it counts |
+|---|---|---|
+| married | B12001 minus the 15–17 cells (B12002, B01001) | adults 18+; married, not separated. Exact. |
+| lives_alone | B09021 | adults 18+ in households who live alone. Exact; ACS 2015 on. |
+| employment | B23025 | **people 16+**: see below. |
+| home_owner, income4 | B25003, B19001 | households, not adults (household size correlates with both). |
+| health, mental_health, smoker | PLACES | adults 18+. |
+
+**Employment is 16+, not 18+, and cannot be cut at 18.** No ACS detailed table splits 16–17 from
+18–19 by employment status: B23001 (sex × age × employment) and B23027 start with a 16–19 band, and
+B23025 and C23002 have no finer age split. 16–17-year-olds are about 3% of the 16+ population and
+mostly not in the labor force, so the margin puts roughly one point too much on nilf and one too little on
+employed nationally (a rough estimate), more in areas with many teenagers. Approximating the cut
+(an assumed 16–17 labor-force mix) was rejected: it adds assumptions for a correction of about a
+point that does not clearly move the margin closer to GSS (2022 margin minus GSS 2018–24: employed
++0.9, nilf +1.8).
+
+**Group quarters.** Married and employment include people in group quarters (prisons, dorms,
+nursing homes); lives_alone, tenure and income cover household residents only. In most tracts the
+difference is small, but where group quarters dominate, the margins describe different people, and a
+household-only share can be 0 or 1 (e.g. the Folsom prison tract 06067988300: 24 household adults,
+all living alone).
 
 ## 5. Validation
 
@@ -341,6 +370,27 @@ happiness_index, pct_very_happy, se, adult_pop`) + a `byop/v1`-style `aggregatio
 ward-wise ingests it on the same tract→ward/CA/χGRID path it already uses for ACS/PLACES metrics,
 auto-labeled "modeled estimate." Because the model is national, **Rob's Columbus is free** — same
 table, Columbus tracts.
+
+**Spec format change (2026-12, `fix_gss_weighting`): calibration offsets are per geography.** The
+top-level `calibration.offsets` in `aggregation_spec.json` was one `{metric: offset}` dict, which
+each run overwrote, so after a tract run and then a ZCTA run it held only the ZCTA offsets. It is
+now keyed by geography, and each run replaces only its own:
+
+```json
+"calibration": {
+  "method": "national additive benchmark to design-weighted GSS rate",
+  "offsets": {
+    "tract": {"pct_very_happy": 3.77, "happiness_index": 1.99},
+    "zcta":  {"pct_very_happy": 3.81, "happiness_index": 2.02}
+  }
+}
+```
+
+(Values illustrative.) A reader of `calibration.offsets[metric]` must read
+`calibration.offsets[geography][metric]`. A spec written before the change is rewritten on the next
+run: its flat dict, whose geography is unknown, is dropped rather than guessed. The outcomes and ATUS
+blocks (`outcomes.calibration.offsets`, `atus_outcomes.calibration.offsets`) are still flat
+`{metric: offset}` dicts for now.
 
 ## Sources
 

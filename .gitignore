@@ -5,6 +5,7 @@ data/*.csv
 data/acs_cache/
 data/atus_cache/
 data/places_cache/
+data/places_cache_baseline/
 data/pums_cache/
 build/
 dist/
