@@ -306,9 +306,12 @@ the follow-up.
   - Levels (weighted % very happy): 1972–2024 31.03; 1985–2024 30.12; 2018–2024 23.98; 2018–2024
     without 2021 and 2024 27.45. By year: 2018 31.50, 2021 19.37, 2022 24.75, 2024 23.40. A
     2018–2024 target would lower T by about 7 points.
-  - Mode break: 2021 (push-to-web) and 2024 were the GSS web-mode waves. Their drop mixes a mode
-    effect and real change, which `temporal.py` says can't be separated. 2022 is not a web-mode
-    wave in the code and is also low.
+  - Mode break (corrected 2026-12-08; earlier text here called 2021 and 2024 the web-mode
+    waves): only 2021 was mostly web. 2022 and 2024 used one randomized mixed-mode design
+    (NORC MR140, Tables 1a–1b: 2022 46% web / 44% face-to-face / 6% phone; 2024 53% / 35% /
+    8%). The code still treats 2024 like 2021: `temporal.WEB_WAVES = (2021, 2024)` and
+    `diagnostics/make_visuals.MODE_BREAK` (whose chart annotation PR #2 rewrites). Fix with the
+    follow-up.
   - Weight: under raw weighting (1.2), 2021 is the largest single year in the fit (2,266 of
     20,140 rows). METHODOLOGY §3 says to flag or down-weight 2021; neither the fit nor T does.
   - Precedent: the GSS outcome metrics already calibrate to 2018–2024
@@ -318,6 +321,74 @@ the follow-up.
   - Phase 3 δ breakdown (IL): a 2018–2024 T makes δ −3.60 / −5.14 (pct / index) instead of
     3.45 / 1.77: published levels would drop about 7 points. T on the fit sample (1985–2024
     complete cases) instead of all 1972–2024 respondents lowers δ pct by 1.19 (index +0.14).
+    (After centring, §2.6: D3 −7.17 / −8.18 against production −0.12 / −1.27.)
+- **Evidence on the post-2018 drop** (literature review, 2026-12-08; sources below). Levels from
+  the local file (weighted % very happy): 2018 31.50; 2021 19.37; 2022 24.75; 2024 23.40; 2022 +
+  2024 pooled 24.10; 2018 + 2022 + 2024 26.0; 2018–2024 23.98; 1972–2024 31.03.
+  - **No mode-adjusted HAPPY series exists.** NORC designed 2022/2024 to estimate mode effects
+    and promised harmonized 1972–2024 trends and mode-specific weights; neither is released, and
+    the 2024 codebook says the current weights "do not support single-mode analyses". NORC's
+    guidance is a caveat (changes "may be due to actual change … and/or … methodological
+    changes"), not an adjustment.
+  - **NORC's 2022 Mode Sensitivity Note puts HAPPY in "less likely to be mode sensitive"** (with
+    HEALTH, LIFE, SATFIN, SOCFREND, FEAR). A weak test: one year, demographics-only adjustment,
+    Bonferroni threshold. Religion items (ATTEND, PRAY) were flagged for further investigation,
+    which matters for the outcomes' 2018–2024 window.
+  - **2022 and 2024 are comparable with each other**: MR140's randomized FTF-first vs web-first
+    sequences gave equivalent estimates once nonresponse follow-up was included (fewer than 5% of
+    differences significant). Nothing bridges them to the face-to-face years before 2020.
+  - **2021 is an outlier on design**: about 88% web, AAPOR RR3 17.4% (about 60% in 2018; about 50%
+    in 2022, 44.6% in 2024), fielded December 2020 – May 2021.
+  - **Bias could go either way.** Web usually lowers reported well-being (Piccitto, Liefbroer and
+    Emery 2022; Dolan and Kavetsos 2016), though Pew found no web-vs-phone gap on its general
+    happiness item (Keeter 2015). But push-to-web nonresponders in the 2016–2020 GSS panel were
+    less happy (Schnabel, Bock and Hout 2024), which biases web waves up. Net sign in 2021 unknown.
+  - **Surveys without the GSS mode change show a smaller decline and no 2021 trough**: Gallup
+    "thriving" about 56% (2016) → 48–49% (2024–25), with a 2021 record high; the World Happiness
+    Report US ladder 6.94 (2017–19) → 6.72 (2022–24), about 0.1 SD; Gallup "very satisfied with
+    personal life" 65% (2020 record) → 44% (2025).
+  - **Within-year mode gap (local file, rough)**: face-to-face respondents report about 26% very
+    happy in 2022 and 2024, web 24% and 22%. People chose their mode and the weights don't support
+    single-mode estimates, so read this only as a sign of 2–4 points of mode sensitivity. (Mode
+    codes inferred from the mode shares: 1 face-to-face, 4 web.)
+  - **Unknown**: the face-to-face-equivalent level in 2022/2024, and how much of the gap to 2018
+    is real.
+- **Options in light of the evidence** (for the follow-up; not decided):
+  - Keep 1972–2024 (31.0): assumes no post-2020 decline, which outside surveys contradict;
+    defensible only if labelled as a long-run average.
+  - 2018–2024 (24.0): mixes three designs including the 2021 outlier; its value is close to 2022 +
+    2024 by coincidence.
+  - 2022 + 2024 pooled (24.1): one design, comparable response rates, the two years agree, the
+    decline matches outside evidence in direction. The review's recommendation, with 2018 (31.5)
+    as an upper sensitivity bound and NORC's caveat in the spec. Lowers published levels about 7
+    points; rankings unchanged.
+  - Whichever is chosen, revisit the outcomes' 2018–2024 window (which includes 2021) and
+    `temporal.WEB_WAVES` / `MODE_BREAK`.
+- Sources:
+  - NORC, 2021 GSS Cross-section Methodological Primer (2021).
+    https://gss.norc.org/content/dam/gss/get-documentation/pdf/other/2021%20XSEC%20Methodological%20Primer.pdf
+  - NORC, 2022 GSS Mode Sensitivity Note, Release 1 (2023).
+    https://gss.norc.org/content/dam/gss/get-documentation/pdf/other/2022%20GSS%20Mode%20Sensitivity%20Note%20v1.pdf
+  - NORC, GSS 2022 "What's New" FAQ.
+    https://gss.norc.org/content/dam/gss/get-documentation/pdf/other/GSS%202022%20-%20What's%20New.pdf
+  - Davern et al., GSS 2024 Codebook, Release 3 (2026).
+    https://gss.norc.org/content/dam/gss/get-documentation/pdf/codebook/GSS%202024%20Codebook%20R3.pdf
+  - Wells, Christian, Bautista, Lafia and Davern, GSS Methodological Report 140 (2024, updated
+    2026).
+    https://gss.norc.org/content/dam/gss/get-documentation/pdf/reports/methodological-reports/GSS%20MR140%20Sequential%20Data%20Collection%20Designs.pdf
+  - Tanenbaum, Geistwhite and Wells, A Nonresponse Bias Analysis of the 2021 GSS, JSM 2023.
+    https://www.norc.org/content/dam/norc-org/pdf2023/jsm-2023-gss-nonresponse-bias-analysis-final-clean.pdf
+  - Schnabel, Bock and Hout, Sociology of Religion (2024), doi:10.1093/socrel/srad061.
+  - Keeter, Pew Research Center, "From Telephone to the Web" (2015).
+    https://www.pewresearch.org/methods/2015/05/13/from-telephone-to-the-web-the-challenge-of-mode-of-interview-effects-in-public-opinion-polls/
+  - Piccitto, Liefbroer and Emery, Journal of Happiness Studies (2022),
+    doi:10.1007/s10902-022-00553-y.
+  - Dolan and Kavetsos, Journal of Happiness Studies 17(3) (2016).
+    https://researchonline.lse.ac.uk/id/eprint/66915
+  - Gallup: https://news.gallup.com/poll/655493/new-low-satisfied-personal-life.aspx and
+    https://news.gallup.com/poll/658778/americans-life-ratings-slump-five-year-low.aspx
+  - World Happiness Report 2026, Figure 2.1 data.
+    https://files.worldhappiness.report/WHR26_Data_Figure_2.1.xlsx
 
 ### 2.5 Keep debug runs out of `data/national`
 - [x] In `run.py` and `outcomes.py`, default `--out-dir` to `data/national` only when `--states`

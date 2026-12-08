@@ -194,8 +194,9 @@ domains (religion, governance, environment) are candidates for coarse *area-leve
   (GSS's recommendation), so each year counts in proportion to its weighted sample, and 2021, the
   largest single year, is not flagged or down-weighted.
 - **The published table is one snapshot** from the ACS 2022 5-year margins, calibrated to the
-  pooled 1972–2024 GSS national rate. Which period that target should cover, given the 2021/2024
-  web-mode waves, is an open decision (plan.md §2.4, deferred to a follow-up).
+  pooled 1972–2024 GSS national rate. Which period that target should cover, given the drop in
+  the post-2020 waves and their change of survey mode, is an open decision (plan.md §2.4, deferred
+  to a follow-up).
 - **A period model was tried and is not used.** `temporal.py` adds a smooth year spline and a
   web-mode flag. It fits the national trend in-sample but overfits: leave-one-year-out r ≈ 0.20
   (METHODOLOGY_TODO items 10 and 12, `docs/temporal_overfit.png`). National mood moves by period
@@ -205,8 +206,13 @@ domains (religion, governance, environment) are candidates for coarse *area-leve
   2010↔2020 crosswalk. It carries no national mood. `temporal.py` and `build_panel` still use
   their own unweighted fits.
 
-**Cautions for any future time series:** the 2021 and 2024 GSS waves were mostly push-to-web, and
-their drop mixes a mode effect with real change that GSS can't separate; age–period–cohort effects
+**Cautions for any future time series:** GSS changed mode after 2018. 2021 was mostly web
+(push-to-web, about 88% of weighted cases; response rate 17%, fielded in the pandemic winter); 2022
+and 2024 used one randomized mixed-mode design, roughly half web and half face-to-face (NORC GSS
+Methodological Report 140). The post-2018 drop in % very happy (2018 31.5; 2021 19.4; 2022 24.8; 2024
+23.4) mixes mode and nonresponse effects with real change, and NORC has not published a
+mode-adjusted series or mode-specific weights. `temporal.py`'s web-mode flag still marks 2021 and
+2024, which is inaccurate for 2024 (plan.md §2.4); age–period–cohort effects
 are under-identified; tract boundaries change across vintages (a crosswalk is needed); ACS 5-year
 "years" are overlapping windows.
 
