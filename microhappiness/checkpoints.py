@@ -56,6 +56,8 @@ def coefficients(fits: dict) -> pd.DataFrame:
     rows = []
     for model_name, res in fits.items():
         fit_stat = getattr(res, "prsquared", None)
+        if fit_stat is None and hasattr(res, "pseudo_rsquared"):   # binomial GLM: McFadden, as prsquared
+            fit_stat = res.pseudo_rsquared(kind="mcf")
         if fit_stat is None:
             fit_stat = getattr(res, "rsquared", None)
         for term in res.params.index:

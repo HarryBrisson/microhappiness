@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import numpy as np
 import pandas as pd
 
 # GSS columns we pull (cumulative-file names, lowercased on load).
@@ -26,6 +27,7 @@ GSS_COLUMNS = (
     "dwelown", "hompop", "childs", "hrs1",  # GNH domains: home ownership / household / kids / time
     "born", "vetyears", "physhlth", "smoke", "wrkslf", "prestg10",  # more ACS/PLACES-analog constructs
     "wtssps", "wtssall",
+    "vstrat", "vpsu",               # sampling stratum + PSU, for design-based (cluster-robust) SEs
 )
 
 HAPPY_RECODE = {1: 3, 2: 2, 3: 1}  # GSS: 1=very,2=pretty,3=not too  ->  3/2/1 (higher = happier)
@@ -74,6 +76,23 @@ def load_gss(path: str | Path, columns: tuple[str, ...] | None = GSS_COLUMNS) ->
     return df
 
 
+def cluster_id(df: pd.DataFrame) -> pd.Series:
+    """Sampling-cluster id per respondent: one code per (year, vstrat, vpsu); NaN if any part is missing.
+
+    GSS stratum codes are year-specific and PSU codes are only unique within a stratum, so a cluster is
+    the triple. 1972-74 (quota samples) have no design codes; MR137 says strata and clustering are not
+    used for those years. Codes are integers numbered within `df`, so they only identify clusters
+    within the frame they were computed on.
+    """
+    parts = df[["year", "vstrat", "vpsu"]]
+    ok = parts.notna().all(axis=1)
+    ids = pd.Series(np.nan, index=df.index, dtype=float)
+    if ok.any():
+        codes, _ = pd.factorize(pd.MultiIndex.from_frame(parts[ok]))
+        ids[ok] = codes
+    return ids
+
+
 def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:
     """Map raw GSS codes onto the ACS-aligned categories named in models.py.
 
@@ -98,7 +117,10 @@ def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:
             v = pd.to_numeric(out[col], errors="coerce")
             out[col] = v.where((v >= lo) & (v <= hi))
 
-    # marital -> {married, prev_married, never_married} to match ACS B12001 collapsing.
+    # marital -> {married, prev_married, never_married}. "married" is MARITAL=1 only: separated (4)
+    # goes to prev_married. The ACS side matches it: acs.MARRIED is B12001 "Now married" minus the
+    # separated lines (acs.SEPARATED), i.e. married, not separated, in both. (B12001's universe is
+    # 15+, GSS's 18+; not aligned.)
     out["marital"] = out["marital"].map({
         1: "married", 2: "prev_married", 3: "prev_married", 4: "prev_married", 5: "never_married",
     })
@@ -129,7 +151,7 @@ def recode_predictors(df: pd.DataFrame) -> pd.DataFrame:
     # GNH-domain candidates, each fittable in GSS AND reproducible locally (ACS):
     if "dwelown" in out:                                            # material wellbeing  <-> ACS B25003
         out["home_owner"] = out["dwelown"].map({1: 1, 2: 0, 3: 0}).astype("Int64")
-    if "hompop" in out:                                            # social connectedness <-> ACS B11001
+    if "hompop" in out:                                            # social connectedness <-> ACS B09021
         hp = pd.to_numeric(out["hompop"], errors="coerce")
         out["lives_alone"] = (hp == 1).where(hp >= 1).astype("Int64")
     if "childs" in out:                                            # material/social      <-> ACS B09002
