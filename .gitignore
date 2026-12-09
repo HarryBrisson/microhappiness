@@ -31,3 +31,6 @@ data/checkpoints/
 # Phase 0 baseline outputs (plan.md); local only
 data/baseline/
 data/il_debug/
+
+# macOS folder metadata
+.DS_Store
