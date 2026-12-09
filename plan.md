@@ -87,7 +87,7 @@ Record the current state so every later change can be compared against it.
   (MR137: "All analyses adjusted for strata and clustering"; its example code is
   `svyset [pweight=wtssps], strata(vstrat) psu(vpsu) singleunit(scaled)`). MR137 also confirms
   that strata and clustering are not used for 1972–74, which were quota samples. This pass
-  uses cluster-only SEs, since statsmodels has no stratified (Taylor-linearised) variance.
+  uses cluster-only SEs, since statsmodels has no stratified (Taylor-linearized) variance.
   Measured 2026-11-26 with R `survey` (`diagnostics/survey_reference.py`): the stratified SEs
   barely differ. Our SEs are 0.93–1.06× the stratified ones (median about 1.00) across the M4
   fit and both grafts, so ignoring the strata is roughly neutral here, not conservative as
@@ -96,7 +96,7 @@ Record the current state so every later change can be compared against it.
 
 ### 1.2 How weights are pooled across years
 - Use `wtssps` (already used by the seed `estimate.py:40–41` and target `calibrate.py:18`).
-- Year normalisation. Raw `wtssps` pooled across years makes each year's influence
+- Year normalization. Raw `wtssps` pooled across years makes each year's influence
       proportional to its weight total; 2021 alone is 2,266 of 20,140 fit rows (11%), the
       largest single year. Options:
       (a) raw `wtssps`, (b) rescale so each year's weights sum to its n, (c) equal total per year.
@@ -135,7 +135,7 @@ Record the current state so every later change can be compared against it.
   `smf.glm(..., family=Binomial(), var_weights=w)` and
   `.fit(cov_type="cluster", cov_kwds={"groups": cluster_id})`; replace the OLS with
   `smf.wls(..., weights=w)` fit with the same cluster covariance.
-- [x] Normalise weights to mean 1 within the fit sample so likelihood-based diagnostics stay
+- [x] Normalize weights to mean 1 within the fit sample so likelihood-based diagnostics stay
   interpretable.
 - Note (checked 2026-11-15, statsmodels 0.15.0): statsmodels warns "cov_type not fully supported
   with var_weights". The warning is a blanket one; the cluster covariance it returns equals the
@@ -162,7 +162,7 @@ Record the current state so every later change can be compared against it.
   means, so the M5 seed extension matches the weighted base seed.
 
 ### 1.5 Calibration target consistency
-- [x] Make `calibrate.gss_national` use the same weights and year normalisation as the fit.
+- [x] Make `calibrate.gss_national` use the same weights and year normalization as the fit.
 - [x] Replace `fillna(1.0)` with an explicit check in both `calibrate.py:18` (target) and
   `estimate.py:41` (`build_seed`); `wtssps` has no missing values in the fit sample, so a
   missing weight should be an error, not weight 1. `tests/test_weights.py` expects both to
@@ -203,7 +203,7 @@ Record the current state so every later change can be compared against it.
     the per-year strata and cluster counts in §1.1.
 - Implementation: `gss.cluster_id`; `estimate.survey_weights` (raises on a missing or
   non-positive weight) used by the fits, grafts, seed, conditional shares and target;
-  `estimate._fit_weighted` (binomial GLM + WLS, weights normalised to mean 1, cluster covariance).
+  `estimate._fit_weighted` (binomial GLM + WLS, weights normalized to mean 1, cluster covariance).
   `checkpoints.coefficients` reports the GLM's McFadden pseudo-R². Upstream's `test_estimate.py`
   fixture gained `year`/`vstrat`/`vpsu` columns, since the fits now require a cluster id.
 - Coefficients match the expected values: intercept −1.381 → −1.256, unemployed −0.319 → −0.442,
@@ -321,7 +321,7 @@ the follow-up.
   - Phase 3 δ breakdown (IL): a 2018–2024 T makes δ −3.60 / −5.14 (pct / index) instead of
     3.45 / 1.77: published levels would drop about 7 points. T on the fit sample (1985–2024
     complete cases) instead of all 1972–2024 respondents lowers δ pct by 1.19 (index +0.14).
-    (After centring, §2.6: D3 −7.17 / −8.18 against production −0.12 / −1.27.)
+    (After centering, §2.6: D3 −7.17 / −8.18 against production −0.12 / −1.27.)
 - **Evidence on the post-2018 drop** (literature review, 2026-12-08; sources below). Levels from
   the local file (weighted % very happy): 2018 31.50; 2021 19.37; 2022 24.75; 2024 23.40; 2022 +
   2024 pooled 24.10; 2018 + 2022 + 2024 26.0; 2018–2024 23.98; 1972–2024 31.03.
@@ -355,7 +355,7 @@ the follow-up.
     is real.
 - **Options in light of the evidence** (for the follow-up; not decided):
   - Keep 1972–2024 (31.0): assumes no post-2020 decline, which outside surveys contradict;
-    defensible only if labelled as a long-run average.
+    defensible only if labeled as a long-run average.
   - 2018–2024 (24.0): mixes three designs including the 2021 outlier; its value is close to 2022 +
     2024 by coincidence.
   - 2022 + 2024 pooled (24.1): one design, comparable response rates, the two years agree, the
@@ -396,30 +396,30 @@ the follow-up.
   `--out-dir` still wins. Update the module docstrings and the CLAUDE.md command list.
   (`atus_outcomes.py` has no `--states`.)
 
-### 2.6 The M5 graft samples — decided 2026-12-01: centre the grafts (option (e))
+### 2.6 The M5 graft samples — decided 2026-12-01: center the grafts (option (e))
 Found in Phase 1 (2026-11-26); both predate this branch. Phase 3 step 4 (M4 instead of M5)
 measured how much M5 moves the estimates, which sets how much either issue can matter.
 
-**Decision and what was done (2026-12-01).** Option (e), centring, in this branch; the two sample
+**Decision and what was done (2026-12-01).** Option (e), centering, in this branch; the two sample
 problems below are kept and documented (option (a) for both).
 - [x] `estimate.build_seed_m5` and `_draw_predictions` use coef × (extra − P(extra | health))
   (`estimate._graft_deviation`); `_draw_predictions` takes `cond`. Tests:
-  `tests/test_m5_centring.py` (M5 sub-cells average back to M4; draws centred like the point
+  `tests/test_m5_centring.py` (M5 sub-cells average back to M4; draws centered like the point
   estimate; seed weights carry the same P(extra | health)) and the draw-spread test in
-  `test_design_variance.py` (graft variance × the squared centred regressor).
-- [x] `diagnostics/delta_breakdown.py`: production is centred; "raw" re-implements the old grafts.
-- [x] IL run (`data/il_debug/centred/`), compared with `data/il_debug/phase2_final/`: δ 3.454 /
+  `test_design_variance.py` (graft variance × the squared centered regressor).
+- [x] `diagnostics/delta_breakdown.py`: production is centered; "raw" re-implements the old grafts.
+- [x] IL run (`data/il_debug/centered/`), compared with `data/il_debug/phase2_final/`: δ 3.454 /
   1.765 → −0.117 / −1.273, as the breakdown predicted; published values move p5–p95 −0.44 to
   +0.30 (pct), −0.21 to +0.36 (index), max 1.0 (Spearman 0.9997); rake converges everywhere;
   r(index, depression) −0.207.
 - [x] CI widths: median pct_very_happy 2.13 → 3.09, index 1.80 → 1.88 (p95 2.65 → 2.34). Cause: the
   intervals are mostly uncertainty in the common level, because calibration shifts the bounds
-  but is not redone per draw; centring multiplies the uncertain 1987 smoking coefficient by
+  but is not redone per draw; centering multiplies the uncertain 1987 smoking coefficient by
   the gap between its 34–39% smoking share and today's PLACES 12%. With per-draw calibration
-  (IL check, 400 draws) widths are 0.89 / 0.58 centred and 0.78 / 0.60 raw. Decided (option 1):
-  keep centring, document the wider intervals, fix the CI method in Phase 4.
+  (IL check, 400 draws) widths are 0.89 / 0.58 centered and 0.78 / 0.60 raw. Decided (option 1):
+  keep centering, document the wider intervals, fix the CI method in Phase 4.
 - [x] Documented: METHODOLOGY §1a (the mental-health item is asked of employed respondents only),
-  §2 "How M5 is built" (grafts, conditional independence, centring, both sample limitations,
+  §2 "How M5 is built" (grafts, conditional independence, centering, both sample limitations,
   how much M5 matters), §4 step 5 (what the intervals cover). Spec: `publish.CAVEAT` names
   the M5 graft samples; the happiness spec uses its own `HAPPINESS_CI_NOTE` (design-based fit;
   most width is level uncertainty; neither a lower nor an upper bound). Test in `test_spec.py`.
@@ -464,22 +464,22 @@ problems below are kept and documented (option (a) for both).
 - M5 also lowers the level by about 3 points before calibration, and that is most of δ: the graft
   terms are added on top of the M4 linear predictor, whose intercept already averages over
   mental distress and smoking, so their effect is counted twice. Unraked seed mean: M4 29.82 /
-  59.00, M5 26.65 / 55.86 (pct / index); centring each graft term on P(extra | health) gives
+  59.00, M5 26.65 / 55.86 (pct / index); centering each graft term on P(extra | health) gives
   30.31 / 59.00. Calibration removes the level shift, so published levels are unaffected, but δ
-  mostly measures this, not a data problem. Option (e): centre the grafts.
+  mostly measures this, not a data problem. Option (e): center the grafts.
 - Option (e) measured on IL (`delta_breakdown` row D6, per-area values in
   `data/il_debug/delta_breakdown_areas/`; point estimates, before calibration, compared after
   removing each run's weighted mean):
   - Map: almost unchanged. Against production M5, Pearson and Spearman 0.9997–0.9998; 95% of
     tracts stay in the same decile, none moves two or more; shift p5–p95 −0.44 to +0.30 (pct)
     and −0.21 to +0.36 (index), max about 1 point. The index shift is exactly linear in the
-    tract's fair/poor health share (r 1.00): centring removes the extra health penalty the
+    tract's fair/poor health share (r 1.00): centering removes the extra health penalty the
     double count added (−5.0 vs −2.6 index points for fair/poor vs good-health cells), so the
     index spread narrows (sd 4.19 → 4.03). The pct shift is smaller and mixed (logit scale).
   - δ: 3.45 / 1.77 → −0.12 / −1.27. Not zero because the PLACES margins differ from the GSS
-    shares the grafts are centred on: given IL's health mix, the grafts expect 10.9% mental
+    shares the grafts are centered on: given IL's health mix, the grafts expect 10.9% mental
     distress and 34.6% smokers, but IL PLACES is 15.9% and 12.4%. Index: −12.2 × 0.050
-    + 4.95 × 0.222 = +0.49, exactly the centred-minus-M4 gap (60.14 vs 59.65). Most of it is
+    + 4.95 × 0.222 = +0.49, exactly the centered-minus-M4 gap (60.14 vs 59.65). Most of it is
     smoking, i.e. the 1987 smoking share against today's.
   - Convergent validity unchanged: r(index, depression) −0.207 (production −0.204, M4 −0.150).
 - Convergent validity is higher with M5 (r(index, depression) −0.204 vs −0.150 for M4), but that
@@ -578,7 +578,7 @@ pass yet and need a refetch first (Phase 3). Upstream's own tests (`test_estimat
 
 Re-checked 2026-11-26 on `upstream/main` (a8c68ee) in the pinned stack (Python 3.12.7, `poetry
 install --with viz,dev`): 41 tests, 29 failed and 12 passed, none skipped. The 12 passes are
-upstream's 6 plus 6 of the 35 new tests. Those 6 guard behaviour the current code already gets
+upstream's 6 plus 6 of the 35 new tests. Those 6 guard behavior the current code already gets
 right, so they pass before the fixes and must keep passing after them:
 `test_mc_draw_spread_matches_fitted_covariance`, `test_gss_separated_is_not_married`,
 `test_m4_fit_sample_excludes_missing_happy`, `test_fit_sample_has_no_missing_weights`,
@@ -599,7 +599,7 @@ file is missing.
 | No missing HAPPY in any fit | `test_missing_outcome.py` | Graft coefficients and SEs are identical with and without respondents whose HAPPY is missing. |
 | Married aligned; `adult_pop` is 18+ | `test_margins.py` | ACS married share subtracts separated and is a share of adults 18+ (15–17 cells removed); GSS separated and missing MARITAL are not "married"; PLACES `adult_pop` uses `totalpop18plus`, KY/PA use ACS; the national total is 240–280M. |
 | Living alone is a share of adults; margin years | `test_margins.py` | The ACS lives_alone margin is B09021 (adults 18+ in households) with no B11001 left; GSS lives_alone is HOMPOP == 1; ACS years before 2015 fail before any fetch. |
-| M5 grafts centred (§2.6) | `test_m5_centring.py` | Each M4 cell's M5 sub-cells average back to its M4 prediction (index exactly, pct on the log-odds scale); the CI draws are centred like the point estimate. |
+| M5 grafts centered (§2.6) | `test_m5_centring.py` | Each M4 cell's M5 sub-cells average back to its M4 prediction (index exactly, pct on the log-odds scale); the CI draws are centered like the point estimate. |
 | Offsets per geography | `test_spec.py` | Tract then ZCTA runs keep both offsets; re-running one replaces only its own. |
 | Weighted prediction mean equals weighted actual (§1.6) | `test_real_gss.py` | On the real file, the weighted mean prediction equals the weighted outcome mean exactly. |
 | Cluster id matches the GSS design (§1.1) | `test_real_gss.py` | Per-year strata and cluster counts on the real file match §1.1; no design codes in 1972–74; no cluster spans years. |
@@ -624,7 +624,7 @@ fixes.
   data/il_debug/final/ckpt`); compare against the Phase 0 IL baseline: coefficient table,
   offset, distribution of tract changes (`diagnostics.compare_outputs`, plus p5–p95 absolute
   shift), CI widths.
-  Done 2026-12-01 as `data/il_debug/centred/` (the final model; later commits changed only
+  Done 2026-12-01 as `data/il_debug/centered/` (the final model; later commits changed only
   spec text). Against `data/baseline/il/`, all 3,256 tracts:
   - Offsets 4.060 / 2.807 → −0.117 / −1.273 (breakdown above).
   - Published values: |shift| p5 / median / p95 0.02 / 0.22 / 0.74 (pct), 0.02 / 0.18 / 0.59
@@ -632,7 +632,7 @@ fixes.
     tracts in the same decile, none moved two or more. Spread (sd) 4.23 → 4.45 (pct),
     4.23 → 4.03 (index).
   - CI width p5 / median / p95: pct 1.48 / 1.70 / 2.00 → 2.11 / 3.09 / 4.26; index 1.21 / 1.45
-    / 2.04 → 1.52 / 1.88 / 2.34 (weighted cluster-robust SEs, then centring; §2.6).
+    / 2.04 → 1.52 / 1.88 / 2.34 (weighted cluster-robust SEs, then centering; §2.6).
   - Coefficients (`ckpt/02_coefficients.csv`), n 20,140 → 20,127: unemployed −0.319 → −0.443
     (logit), −8.60 → −10.26 (index); lives_alone −0.023 → −0.080; home_owner 0.133 → 0.093;
     married 0.701 → 0.671; health −0.873 → −0.896; intercept −1.381 → −1.254. SEs 1.18–1.40×.
@@ -659,8 +659,8 @@ fixes.
   above leave unexplained. §1.6 leaves about 2.7 points of tract δ unexplained; this table
   attributes it. Report the table in the PR description.
   IL done 2026-12-01 with `diagnostics/delta_breakdown.py` instead of one CLI run per step:
-  the committed code only has the fixed behaviour, so the script switches each fix on or off
-  in one process (the pre-fix behaviour re-implemented from 6069b99 / e5ca41d). Its baseline
+  the committed code only has the fixed behavior, so the script switches each fix on or off
+  in one process (the pre-fix behavior re-implemented from 6069b99 / e5ca41d). Its baseline
   row reproduces the Phase 0 IL offsets (4.060 / 2.807) and its production row the current
   pipeline's (3.454 / 1.765); the M4 row matches a real `--model m4` run
   (`data/il_debug/m4/`). Table: `data/il_debug/delta_breakdown.csv`. δ (pct / index):
@@ -673,14 +673,14 @@ fixes.
   | 3 + married 18+ (§2.1) | 3.592 | −0.321 | 1.908 | −0.227 |
   | 4 + lives_alone per adult (§2.7) | 3.434 | −0.157 | 1.761 | −0.147 |
   | 5 + adult_pop 18+ (§2.2) | 3.454 | +0.020 | 1.765 | +0.004 |
-  | 6 + centred grafts (§2.6) = production | −0.117 | −3.571 | −1.273 | −3.038 |
+  | 6 + centered grafts (§2.6) = production | −0.117 | −3.571 | −1.273 | −3.038 |
 
   Each change alone against the baseline (pct / index): weighted fits −0.322 / −0.805;
   married excludes separated +0.189 / +0.143; married 18+ −0.142 / −0.097; lives_alone per
-  adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002; centred grafts −3.711 / −3.328. T is
+  adult −0.039 / −0.056; adult_pop 18+ +0.017 / +0.002; centered grafts −3.711 / −3.328. T is
   31.026 / 58.865 in every row, so every change works through the modeled mean.
 
-  Diagnostics as first run (production then = row 5, uncentred grafts):
+  Diagnostics as first run (production then = row 5, uncentered grafts):
 
   | Diagnostic, on top of row 5 (IL) | δ pct | vs row 5 | δ index | vs row 5 |
   |---|---|---|---|---|
@@ -690,12 +690,12 @@ fixes.
   | D4 equal weight per year | 3.979 | +0.525 | 2.173 | +0.407 |
   | D5 M4 and T on the fit sample | −0.618 | −4.072 | −0.650 | −2.416 |
 
-  Rerun on top of production after centring (row 6): D1 T on the fit sample −1.310 / −1.137;
+  Rerun on top of production after centering (row 6): D1 T on the fit sample −1.310 / −1.137;
   D2 M4 0.575 / −0.787; D3 T = 2018–2024 −7.166 / −8.175; D4 equal weight per year 0.350 /
   −0.866; D5 −0.618 / −0.650.
 
   Reading: the Phase 1–2 fixes moved δ from 4.06 to 3.45 (pct). Of what is left, about 2.9
-  points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentred graft terms
+  points is the M5 graft construction (D2; §2.6, "Evidence"): the uncentered graft terms
   lower the modeled level. About 1.2 is T's wider sample (D1: 1972–84 respondents were
   happier and are not in the fit). With both removed (D5) δ is −0.6 / −0.65, which is about
   what is left for how Illinois differs from the nation and for margin gaps. Margin
@@ -703,7 +703,7 @@ fixes.
   −2.7, employed +0.9, unemployed −2.6, income top bracket +8.9, health −6.4
   (`data/il_debug/margin_consistency_after_2_1_18plus.csv`).
   National final row (2026-12-01, production runs below): tract 4.335 / 3.119 → 0.130 /
-  −1.027; ZCTA 4.375 / 3.138 → 0.167 / −1.008. As in IL, the fixes plus centring leave a
+  −1.027; ZCTA 4.375 / 3.138 → 0.167 / −1.008. As in IL, the fixes plus centering leave a
   small offset.
 - [x] National tract and ZCTA runs (with `--checkpoint-dir`); compare offsets, the national
   median, and the CI-width distribution against Phase 0 (`diagnostics.compare_outputs`).
@@ -755,8 +755,8 @@ fixes.
   in 2015, §2.7, so a regenerated panel map would show 2015→2022, not the 2013→2022 in the
   committed PNG; leave it unless the panel is regenerated for another reason.)
   Done 2026-12-01 with the current wording (PR #2 is still open). Trend r 0.364 → 0.355 all
-  years, 0.109 → 0.10 excluding 2021/2024. The map's geography is unchanged; its colour range
-  narrows (index about 55–61 vs 54–62), as expected from centring. Connecticut and one South
+  years, 0.109 → 0.10 excluding 2021/2024. The map's geography is unchanged; its color range
+  narrows (index about 55–61 vs 54–62), as expected from centering. Connecticut and one South
   Dakota county are grey in both (a county-boundary mismatch with the GeoJSON, pre-existing).
 - [x] Update METHODOLOGY (2026-12-01):
   - §3 (temporal dimension) describes year random effects, `marital×era`/`income×era`
@@ -807,7 +807,7 @@ Only after Phases 1–3 are merged:
 ## Acceptance criteria
 
 - The fit, seed, conditional shares and calibration target all use the same weights and year
-  normalisation. (Their samples differ; see 1.5.)
+  normalization. (Their samples differ; see 1.5.)
 - Coefficient covariance is cluster-robust by year × stratum × PSU, and the MC draws use it.
 - No respondent with missing HAPPY enters any fit.
 - ACS and GSS "married" mean the same thing; `adult_pop` is 18+.

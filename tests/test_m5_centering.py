@@ -1,8 +1,8 @@
-"""M5 graft terms are centred on P(extra | health), so they don't count the extras twice (plan.md §2.6).
+"""M5 graft terms are centered on P(extra | health), so they don't count the extras twice (plan.md §2.6).
 
 M4 is fit without mental health or smoking, so a cell's M4 prediction already averages over them.
-Centred, the M5 sub-cells of each M4 cell average back to the M4 prediction (exactly for the index,
-on the log-odds scale for pct), and the CI draws are centred the same way as the point estimate.
+Centered, the M5 sub-cells of each M4 cell average back to the M4 prediction (exactly for the index,
+on the log-odds scale for pct), and the CI draws are centered the same way as the point estimate.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def test_m5_subcells_average_back_to_m4(gss_synth):
 
 
 def test_seed_weights_carry_the_conditional_shares(gss_synth):
-    """The centring uses the same P(extra | health) the seed weights are built from."""
+    """The centering uses the same P(extra | health) the seed weights are built from."""
     _, _, _, cond, _, _, m5 = _seeds(gss_synth)
     for extra in M5_EXTRA:
         for h in (0.0, 1.0):

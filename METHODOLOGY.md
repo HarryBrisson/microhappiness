@@ -129,11 +129,11 @@ item and every M4 predictor, so M5 cannot be fit as one model. It is M4 plus two
 2. **Extend the seed** by splitting each M4 cell into mental distress yes/no × smoker yes/no,
    weighted by P(extra | health), which assumes the extras are independent of the other predictors
    given health.
-3. **Centre the graft terms**: a sub-cell's prediction is M4 + coef × (extra − P(extra | health)).
+3. **Center the graft terms**: a sub-cell's prediction is M4 + coef × (extra − P(extra | health)).
    M4 is fit without the extras, so its prediction for a cell already averages over the cell's
    mental distress and smoking. Adding coef × extra on top (as before 2026-12) counted that effect
    twice: about −3 points on the national level, more in fair/poor-health cells, which also
-   overstated the health gap between areas. Centred, each M4 cell averages back to its M4
+   overstated the health gap between areas. Centered, each M4 cell averages back to its M4
    prediction (exactly for the index, on the log-odds scale for % very happy), and an area moves
    only where its raked PLACES shares depart from what its health mix implies.
 4. **Rake** to the PLACES `MHLTH` and `CSMOKING` margins along with the rest.
@@ -149,13 +149,13 @@ Known limitations of the graft samples (not fixed):
   predictor (1977–84 lack home ownership; 1988–94 asked home ownership and health on different
   split ballots). The graft uses 1987 (n = 1,632; logit −0.25, SE 0.17, not significant at 10%;
   index −4.95, SE 2.17), while P(smoker | health) uses 1977–1994. That share (34% given good health,
-  39% given fair/poor) is far above today's PLACES smoking (12% in Illinois), so after centring the
+  39% given fair/poor) is far above today's PLACES smoking (12% in Illinois), so after centering the
   smoking term raises most areas' modeled level, and the calibration offset absorbs it.
 
 How much this matters (Illinois, 2026-12): compared with M4, M5 moves tract values by under a point
 for 90% of tracts and at most 2.3 points; no tract moves two deciles. Convergent validity is higher
 with M5 (r(index, PLACES depression) −0.21 vs −0.15 for M4), partly by construction, since M5 rakes to
-PLACES `MHLTH`. Centring itself moved tract values by at most about a point and took the Illinois
+PLACES `MHLTH`. Centering itself moved tract values by at most about a point and took the Illinois
 calibration offset from 3.45 to −0.12 (% very happy).
 
 **Nonlinearities:** income as decile/log (diminishing returns).
@@ -244,7 +244,7 @@ are under-identified; tract boundaries change across vintages (a crosswalk is ne
    draw. So most of the width is uncertainty in the overall level, which every area shares and the
    calibration then fixes to the GSS national rate. In Illinois the median width is about 3.1 points
    for % very happy (1.9 for the index); redoing the calibration in each draw gives about 0.9 (0.6).
-   Centring the grafts (§2) widened the % very happy interval from about 2.1: the uncertain 1987
+   Centering the grafts (§2) widened the % very happy interval from about 2.1: the uncertain 1987
    smoking coefficient now multiplies the gap between the 1987 smoking share and today's. The
    intervals exclude PLACES and ACS margin uncertainty and structural uncertainty. A corrected
    interval (per-draw calibration plus the target's own sampling error) belongs with the margin

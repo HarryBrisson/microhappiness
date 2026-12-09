@@ -7,7 +7,7 @@
 GSS national rate (calibrate.gss_national). For one state, δ also contains how that state differs from
 the nation, so label the table with the state.
 
-The committed code has only the fixed behaviour, so the pre-fix behaviour each switch restores is
+The committed code has only the fixed behavior, so the pre-fix behavior each switch restores is
 re-implemented here, in this file, from the code before each fix (6069b99 for Phase 1, e5ca41d for
 Phase 2). Two rows check that: BASELINE must reproduce the Phase 0 IL offsets (data/baseline/il) and
 PRODUCTION the current pipeline's (`python -m microhappiness.run --states 17`). Point estimates
@@ -27,7 +27,7 @@ Switches (Config):
   cases) or "recent" (2018-2024).
 - year_weights: "raw" (production: wtssps pooled as is) or "equal" (each year's wtssps rescaled to the
   same total, MR52 option (c)), applied to the fit, seed, P(extra | health) and T alike.
-- graft (§2.6): "raw" (old: M4 + coef * extra, which counts the extras twice) or "centred"
+- graft (§2.6): "raw" (old: M4 + coef * extra, which counts the extras twice) or "centered"
   (production: M4 + coef * (extra - P(extra | health))).
 
 `--areas DIR` also writes each configuration's per-area pre-calibration values.
@@ -64,7 +64,7 @@ class Config:
     model: str = "m5"
     target: str = "all"
     year_weights: str = "raw"
-    graft: str = "centred"
+    graft: str = "centered"
 
 
 PRODUCTION = Config()
@@ -79,7 +79,7 @@ CUMULATIVE = [
     ("3 + married 18+ (§2.1)", replace(BASELINE, weighted=True, married="18plus")),
     ("4 + lives_alone per adult (§2.7)", replace(PRODUCTION, adult_pop="all_ages", graft="raw")),
     ("5 + adult_pop 18+ (§2.2)", replace(PRODUCTION, graft="raw")),
-    ("6 + centred grafts (§2.6) = production", PRODUCTION),
+    ("6 + centered grafts (§2.6) = production", PRODUCTION),
 ]
 ALONE = [
     ("weighted fits alone", replace(BASELINE, weighted=True)),
@@ -87,7 +87,7 @@ ALONE = [
     ("married 18+ alone", replace(BASELINE, married="18plus")),
     ("lives_alone per adult alone", replace(BASELINE, lives_alone="adults")),
     ("adult_pop 18+ alone", replace(BASELINE, adult_pop="18plus")),
-    ("centred grafts alone", replace(BASELINE, graft="centred")),
+    ("centered grafts alone", replace(BASELINE, graft="centered")),
 ]
 DIAGNOSTIC = [  # not adopted; each on top of production
     ("D1 T on the fit sample", replace(PRODUCTION, target="fit_sample")),
@@ -140,8 +140,8 @@ def seed_cells(gss, cfg: Config) -> tuple[pd.DataFrame, tuple]:
         logit, ols, coef, cond = _fit_unweighted(gss)
     if cfg.model == "m4":
         return est.predict_cells(est.build_seed(gss), logit, ols), PREDICTORS
-    seed = est.build_seed_m5(gss, logit, ols, coef, cond)       # centred (production)
-    if cfg.graft == "raw":                                      # undo the centring (pre-§2.6)
+    seed = est.build_seed_m5(gss, logit, ols, coef, cond)       # centered (production)
+    if cfg.graft == "raw":                                      # undo the centering (pre-§2.6)
         lin = np.log(seed["pct_very"] / (100.0 - seed["pct_very"]))
         for extra, (c_logit, c_ols) in coef.items():
             expected = seed["health"].map(cond[extra])          # P(extra = 1 | health)

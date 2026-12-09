@@ -34,7 +34,7 @@ def survey_weights(d, what: str) -> np.ndarray:
 
 def _fit_weighted(d, lhs_logit: str, lhs_ols: str, rhs: str, what: str):
     """Survey-weighted logit (binomial GLM) + WLS, both with cluster-robust covariance by
-    year x stratum x PSU (gss.cluster_id). Weights are normalised to mean 1 within `d`, which leaves
+    year x stratum x PSU (gss.cluster_id). Weights are normalized to mean 1 within `d`, which leaves
     the estimates and the cluster covariance unchanged and keeps the likelihood on the n scale.
 
     statsmodels warns that cov_type is "not fully supported with var_weights"; the cluster
@@ -80,7 +80,7 @@ def fit_models(gss_binned):
 def build_seed(gss_binned):
     """GSS joint over the binned predictors -> (cells DataFrame, weight vector, per-cell predictions src).
 
-    Returns a DataFrame with one row per observed cell (the predictor columns) and a normalised weight.
+    Returns a DataFrame with one row per observed cell (the predictor columns) and a normalized weight.
     """
     d = gss_binned.dropna(subset=PREDICTORS).copy()
     d["_w"] = survey_weights(d, "seed")
@@ -142,17 +142,17 @@ def margin_error(masks, w, margins) -> float:
 # predictor, and extend the seed by conditional independence given health (P(extra | health) from the
 # observed sub-sample). Honest about its limits: mental adds ~+0.013, smoking ~+0.004 (a level marker).
 #
-# The graft terms are CENTRED: M4 + coef * (extra - P(extra=1 | health)). M4 is fit without the
+# The graft terms are CENTERED: M4 + coef * (extra - P(extra=1 | health)). M4 is fit without the
 # extras, so its prediction for a cell already averages over the cell's mental distress and smoking;
 # adding coef * extra on top counted their effect twice (about -3 points on the seed mean, more in
-# fair/poor-health cells). Centred, each M4 cell averages back to its M4 prediction over its seed
+# fair/poor-health cells). Centered, each M4 cell averages back to its M4 prediction over its seed
 # sub-cells (exactly for the index; on the logit scale for pct), and an area moves only where its
 # raked share departs from the GSS share given health (plan.md §2.6, METHODOLOGY §2).
 M5_EXTRA = ("mental_health", "smoker")
 
 
 def _graft_deviation(seed, extra: str, cond) -> np.ndarray:
-    """extra - P(extra=1 | health) per seed cell: the centred graft regressor."""
+    """extra - P(extra=1 | health) per seed cell: the centered graft regressor."""
     return (seed[extra].to_numpy(dtype=float)
             - seed["health"].map(cond[extra]).to_numpy(dtype=float))
 
@@ -182,7 +182,7 @@ def _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed):
     """Monte-Carlo per-cell predictions over the fitted coefficient uncertainty (fixed seed cells).
 
     Returns (preds_pct, preds_idx) each (n_cells × n_draws): the M4 design × drawn coefficients +
-    drawn graft coefficients × the centred graft regressors (_graft_deviation). Raking weights don't depend on coefficients, so a tract's CI is just
+    drawn graft coefficients × the centered graft regressors (_graft_deviation). Raking weights don't depend on coefficients, so a tract's CI is just
     w · preds-percentiles — cheap to evaluate per area."""
     import numpy as np
     from microhappiness._design import seed_design
@@ -206,7 +206,7 @@ def _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed):
 def build_seed_m5(gss_binned, logit, ols, coef, cond):
     """Extend the M4 seed with mental/smoking dimensions (cond. independent given health) + predictions.
 
-    Graft terms are centred on P(extra=1 | health) (see the M5 comment above)."""
+    Graft terms are centered on P(extra=1 | health) (see the M5 comment above)."""
     base = build_seed(gss_binned)
     base["_lin"] = logit.predict(base, which="linear")   # M4 logit linear predictor
     base["_idx"] = ols.predict(base)                  # M4 index
@@ -217,7 +217,7 @@ def build_seed_m5(gss_binned, logit, ols, coef, cond):
             for sm in (0.0, 1.0):
                 pm = cond["mental_health"][h] if mh == 1 else 1 - cond["mental_health"][h]
                 ps = cond["smoker"][h] if sm == 1 else 1 - cond["smoker"][h]
-                dm = mh - cond["mental_health"][h]          # centred graft regressors
+                dm = mh - cond["mental_health"][h]          # centered graft regressors
                 ds = sm - cond["smoker"][h]
                 lin = c["_lin"] + coef["mental_health"][0] * dm + coef["smoker"][0] * ds
                 idx = c["_idx"] + coef["mental_health"][1] * dm + coef["smoker"][1] * ds

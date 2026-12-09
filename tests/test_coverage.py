@@ -6,7 +6,7 @@ that the choice is right. It draws repeated two-stage samples from one synthetic
 and counts how often `fit_models`' coefficient ± 1.645·SE contains the census (whole-population)
 coefficient. The population has cluster random effects and predictors that vary between clusters,
 and the within-cluster selection oversamples very happy respondents, so both ignoring the weights
-and ignoring the clusters make intervals too narrow or off-centre. The test also checks that this
+and ignoring the clusters make intervals too narrow or off-center. The test also checks that this
 design has the power to show that: weighted fits with non-clustered robust SEs, and the old
 unweighted iid fits, must cover clearly less.
 

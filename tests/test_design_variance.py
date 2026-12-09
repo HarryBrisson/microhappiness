@@ -111,7 +111,7 @@ def test_graft_ses_are_design_based(gss_synth):
 def test_mc_draw_spread_matches_fitted_covariance(gss_synth):
     """Per seed cell, the spread of the drawn linear predictor must equal x'Σx + graft variances,
     where Σ is the fit's (cluster-robust) cov_params() and each graft variance is bse² times the
-    squared centred regressor (extra - P(extra | health))."""
+    squared centered regressor (extra - P(extra | health))."""
     logit, ols, coef, cond, bse, _ = fit_models_m5(gss_synth)
     seed = build_seed_m5(gss_synth, logit, ols, coef, cond).iloc[::40].reset_index(drop=True)
     pct, idx = _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws=20000, rng_seed=0)

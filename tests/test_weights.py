@@ -1,5 +1,5 @@
 """Acceptance: the fit, seed, conditional shares and calibration target all use the same weights
-and year normalisation (plan.md §1.2-1.5).
+and year normalization (plan.md §1.2-1.5).
 
 Each component is checked with the duplication test: doubling a respondent's weight must give the
 same result as listing that respondent twice.

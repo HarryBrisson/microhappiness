@@ -9,7 +9,7 @@ For the M4 fit and both M5 grafts, it fits the same weighted models in R twice:
 - cluster only (ids = year x vstrat x vpsu, weights = wtssps): the design statsmodels uses. The
   coefficients must match ours, and our CRV1 SEs must equal R's times sqrt((n-1)/(n-k)), the one
   small-sample factor CRV1 adds (both apply g/(g-1); the PSU score totals sum to zero at the
-  estimate, so survey's centring changes nothing without strata).
+  estimate, so survey's centering changes nothing without strata).
 - stratified (strata = vstrat, ids = vpsu, nest = TRUE): how GSS computes design-based SEs
   (MR137: svyset [pweight=wtssps], strata(vstrat) psu(vpsu)). The ratio of our SEs to these shows
   how conservative ignoring the strata is (plan.md §1.1). Strata with a single sampled PSU use
