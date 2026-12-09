@@ -210,7 +210,7 @@ def main() -> None:
     from pathlib import Path
 
     from microhappiness import calibrate, provenance
-    from microhappiness.acs import fetch_acs_margins_sf, fetch_atus_extras_sf
+    from microhappiness.acs import check_margin_year, fetch_acs_margins_sf, fetch_atus_extras_sf
     from microhappiness.atus import load_atus, weighted_stats
     from microhappiness.publish import write_atus_spec
 
@@ -219,6 +219,7 @@ def main() -> None:
     ap.add_argument("--acs-year", type=int, default=2022)
     ap.add_argument("--out-dir", default="data/national")
     args = ap.parse_args()
+    check_margin_year(args.acs_year)
     geo = args.geography
 
     atus = load_atus()

@@ -19,26 +19,71 @@ from microhappiness.poststratify import precompute_masks, rake
 _FORMULA_RHS = "married + C(employment) + home_owner + lives_alone + income4 + I(income4**2) + health"
 
 
-def fit_models(gss_binned):
-    """Fit the binary very-happy logit + the 0-100 index OLS on complete GSS cells. Returns (logit, ols)."""
+def survey_weights(d, what: str) -> np.ndarray:
+    """`wtssps` for the rows of `d`, required complete and positive: a missing weight is an error,
+    never weight 1. Every GSS statistic here (fit, seed, conditional shares, target) uses these
+    weights pooled raw across years, as GSS recommends (plan.md §1.2)."""
+    if "wtssps" not in d:
+        raise ValueError(f"{what}: no wtssps column")
+    w = d["wtssps"]
+    bad = int((w.isna() | ~(w > 0)).sum())
+    if bad:
+        raise ValueError(f"{what}: {bad} of {len(d)} rows lack a positive wtssps")
+    return w.to_numpy(dtype=float)
+
+
+def _fit_weighted(d, lhs_logit: str, lhs_ols: str, rhs: str, what: str):
+    """Survey-weighted logit (binomial GLM) + WLS, both with cluster-robust covariance by
+    year x stratum x PSU (gss.cluster_id). Weights are normalized to mean 1 within `d`, which leaves
+    the estimates and the cluster covariance unchanged and keeps the likelihood on the n scale.
+
+    statsmodels warns that cov_type is "not fully supported with var_weights"; the cluster
+    covariance it returns equals the weighted CRV1 sandwich (tests/test_design_variance.py)."""
+    import warnings
+
+    import statsmodels.api as sm
     import statsmodels.formula.api as smf
 
-    d = gss_binned.dropna(subset=["happy", *PREDICTORS]).copy()
+    from microhappiness.gss import cluster_id
+
+    w = survey_weights(d, what)
+    w = w / w.mean()
+    groups = cluster_id(d)
+    if groups.isna().any():
+        raise ValueError(f"{what}: {int(groups.isna().sum())} rows have no year x vstrat x vpsu cluster")
+    cov = {"cov_type": "cluster", "cov_kwds": {"groups": groups.to_numpy()}}
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="cov_type not fully supported with var_weights")
+        logit = smf.glm(f"{lhs_logit} ~ {rhs}", data=d, family=sm.families.Binomial(),
+                        var_weights=w).fit(**cov)
+    ols = smf.wls(f"{lhs_ols} ~ {rhs}", data=d, weights=w).fit(**cov)
+    return logit, ols
+
+
+def _outcomes(d):
+    d = d.copy()
     d["very_happy"] = (d["happy"] == 3).astype(int)
     d["score"] = d["happy"].map({3: 100.0, 2: 50.0, 1: 0.0})
-    logit = smf.logit(f"very_happy ~ {_FORMULA_RHS}", data=d).fit(disp=0)
-    ols = smf.ols(f"score ~ {_FORMULA_RHS}", data=d).fit()
+    return d
+
+
+def fit_models(gss_binned):
+    """Fit the very-happy logit + the 0-100 index OLS on complete GSS cells. Returns (logit, ols, n).
+
+    Both are weighted by wtssps with year x stratum x PSU cluster-robust covariance (plan.md §1.3);
+    the logit is a binomial GLM, so its pseudo-R² is `pseudo_rsquared("mcf")`, not `prsquared`."""
+    d = _outcomes(gss_binned.dropna(subset=["happy", *PREDICTORS]))
+    logit, ols = _fit_weighted(d, "very_happy", "score", _FORMULA_RHS, "M4 fit")
     return logit, ols, len(d)
 
 
 def build_seed(gss_binned):
     """GSS joint over the binned predictors -> (cells DataFrame, weight vector, per-cell predictions src).
 
-    Returns a DataFrame with one row per observed cell (the predictor columns) and a normalised weight.
+    Returns a DataFrame with one row per observed cell (the predictor columns) and a normalized weight.
     """
     d = gss_binned.dropna(subset=PREDICTORS).copy()
-    wcol = "wtssps" if "wtssps" in d and d["wtssps"].notna().any() else None
-    d["_w"] = d[wcol].fillna(1.0) if wcol else 1.0
+    d["_w"] = survey_weights(d, "seed")
     seed = d.groupby(list(PREDICTORS), as_index=False)["_w"].sum()
     seed["_w"] /= seed["_w"].sum()
     return seed
@@ -96,34 +141,48 @@ def margin_error(masks, w, margins) -> float:
 # we GRAFT: estimate each one's coefficient on its OWN co-observed sample, add it to the M4 linear
 # predictor, and extend the seed by conditional independence given health (P(extra | health) from the
 # observed sub-sample). Honest about its limits: mental adds ~+0.013, smoking ~+0.004 (a level marker).
+#
+# The graft terms are CENTERED: M4 + coef * (extra - P(extra=1 | health)). M4 is fit without the
+# extras, so its prediction for a cell already averages over the cell's mental distress and smoking;
+# adding coef * extra on top counted their effect twice (about -3 points on the seed mean, more in
+# fair/poor-health cells). Centered, each M4 cell averages back to its M4 prediction over its seed
+# sub-cells (exactly for the index; on the logit scale for pct), and an area moves only where its
+# raked share departs from the GSS share given health (plan.md §2.6, METHODOLOGY §2).
 M5_EXTRA = ("mental_health", "smoker")
 
 
-def fit_models_m5(gss_binned):
-    """Return the M4 fits + grafted {extra: (logit_coef, ols_coef)} + their SEs + P(extra=1 | health)."""
-    import statsmodels.formula.api as smf
+def _graft_deviation(seed, extra: str, cond) -> np.ndarray:
+    """extra - P(extra=1 | health) per seed cell: the centered graft regressor."""
+    return (seed[extra].to_numpy(dtype=float)
+            - seed["health"].map(cond[extra]).to_numpy(dtype=float))
 
-    d = gss_binned.copy()
-    d["very_happy"] = (d["happy"] == 3).astype(int)
-    d["score"] = d["happy"].map({3: 100.0, 2: 50.0, 1: 0.0})
+
+def fit_models_m5(gss_binned):
+    """Return the M4 fits + grafted {extra: (logit_coef, ols_coef)} + their SEs + P(extra=1 | health).
+
+    The grafts are fit like M4 (weighted, cluster-robust) on respondents with HAPPY, every M4
+    predictor and the extra. P(extra=1 | health) is weighted like the seed it extends and uses every
+    respondent with health and the extra, HAPPY or not (it describes predictors only)."""
     logit, ols, n_fit = fit_models(gss_binned)
     coef, bse, cond = {}, {}, {}
     for extra in M5_EXTRA:
-        sub = d.dropna(subset=["very_happy", *PREDICTORS, extra])
-        lg = smf.logit(f"very_happy ~ {_FORMULA_RHS} + {extra}", data=sub).fit(disp=0)
-        ol = smf.ols(f"score ~ {_FORMULA_RHS} + {extra}", data=sub).fit()
+        sub = _outcomes(gss_binned.dropna(subset=["happy", *PREDICTORS, extra]))
+        lg, ol = _fit_weighted(sub, "very_happy", "score", f"{_FORMULA_RHS} + {extra}",
+                               f"M5 {extra} graft")
         coef[extra] = (float(lg.params[extra]), float(ol.params[extra]))
         bse[extra] = (float(lg.bse[extra]), float(ol.bse[extra]))
-        cobs = d.dropna(subset=["health", extra])
-        cond[extra] = {h: float(cobs.loc[cobs["health"] == h, extra].mean()) for h in (0.0, 1.0)}
+        cobs = gss_binned.dropna(subset=["health", extra])
+        w = survey_weights(cobs, f"P({extra} | health)")
+        x, h = cobs[extra].to_numpy(dtype=float), cobs["health"].to_numpy(dtype=float)
+        cond[extra] = {lvl: float(np.average(x[h == lvl], weights=w[h == lvl])) for lvl in (0.0, 1.0)}
     return logit, ols, coef, cond, bse, n_fit
 
 
-def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
+def _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed):
     """Monte-Carlo per-cell predictions over the fitted coefficient uncertainty (fixed seed cells).
 
     Returns (preds_pct, preds_idx) each (n_cells × n_draws): the M4 design × drawn coefficients +
-    drawn graft terms. Raking weights don't depend on coefficients, so a tract's CI is just
+    drawn graft coefficients × the centered graft regressors (_graft_deviation). Raking weights don't depend on coefficients, so a tract's CI is just
     w · preds-percentiles — cheap to evaluate per area."""
     import numpy as np
     from microhappiness._design import seed_design
@@ -133,7 +192,7 @@ def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
     assert list(ols.params.index) == list(logit.params.index), "OLS draws reuse the logit design"
     bL = rng.multivariate_normal(logit.params.to_numpy(), logit.cov_params().to_numpy(), n_draws)
     bO = rng.multivariate_normal(ols.params.to_numpy(), ols.cov_params().to_numpy(), n_draws)
-    mh, sm = seed["mental_health"].to_numpy(), seed["smoker"].to_numpy()
+    mh, sm = _graft_deviation(seed, "mental_health", cond), _graft_deviation(seed, "smoker", cond)
     gmL = rng.normal(coef["mental_health"][0], bse["mental_health"][0], n_draws)
     gsL = rng.normal(coef["smoker"][0], bse["smoker"][0], n_draws)
     gmO = rng.normal(coef["mental_health"][1], bse["mental_health"][1], n_draws)
@@ -145,7 +204,9 @@ def _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed):
 
 
 def build_seed_m5(gss_binned, logit, ols, coef, cond):
-    """Extend the M4 seed with mental/smoking dimensions (cond. independent given health) + predictions."""
+    """Extend the M4 seed with mental/smoking dimensions (cond. independent given health) + predictions.
+
+    Graft terms are centered on P(extra=1 | health) (see the M5 comment above)."""
     base = build_seed(gss_binned)
     base["_lin"] = logit.predict(base, which="linear")   # M4 logit linear predictor
     base["_idx"] = ols.predict(base)                  # M4 index
@@ -156,8 +217,10 @@ def build_seed_m5(gss_binned, logit, ols, coef, cond):
             for sm in (0.0, 1.0):
                 pm = cond["mental_health"][h] if mh == 1 else 1 - cond["mental_health"][h]
                 ps = cond["smoker"][h] if sm == 1 else 1 - cond["smoker"][h]
-                lin = c["_lin"] + coef["mental_health"][0] * mh + coef["smoker"][0] * sm
-                idx = c["_idx"] + coef["mental_health"][1] * mh + coef["smoker"][1] * sm
+                dm = mh - cond["mental_health"][h]          # centered graft regressors
+                ds = sm - cond["smoker"][h]
+                lin = c["_lin"] + coef["mental_health"][0] * dm + coef["smoker"][0] * ds
+                idx = c["_idx"] + coef["mental_health"][1] * dm + coef["smoker"][1] * ds
                 row = {p: c[p] for p in PREDICTORS}
                 row.update(mental_health=mh, smoker=sm, _w=c["_w"] * pm * ps,
                            pct_very=100.0 / (1.0 + np.exp(-lin)), index=idx)
@@ -170,7 +233,7 @@ def fit_m5(gss_binned, *, n_draws=200, rng_seed=0):
     logit, ols, coef, cond, bse, n_fit = fit_models_m5(gss_binned)
     seed = build_seed_m5(gss_binned, logit, ols, coef, cond)
     masks = precompute_masks({p: seed[p].to_numpy() for p in (*PREDICTORS, *M5_EXTRA)})
-    preds_pct, preds_idx = _draw_predictions(seed, logit, ols, coef, bse, n_draws, rng_seed)
+    preds_pct, preds_idx = _draw_predictions(seed, logit, ols, coef, bse, cond, n_draws, rng_seed)
     return (masks, seed["_w"].to_numpy(), seed["index"].to_numpy(), seed["pct_very"].to_numpy(),
             n_fit, len(seed), coef, preds_pct, preds_idx)
 

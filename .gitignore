@@ -5,6 +5,7 @@ data/*.csv
 data/acs_cache/
 data/atus_cache/
 data/places_cache/
+data/places_cache_baseline/
 data/pums_cache/
 build/
 dist/
@@ -26,3 +27,10 @@ data/**/*.csv
 
 # Replication checkpoint dumps (see --checkpoint-dir)
 data/checkpoints/
+
+# Phase 0 baseline outputs (plan.md); local only
+data/baseline/
+data/il_debug/
+
+# macOS folder metadata
+.DS_Store
