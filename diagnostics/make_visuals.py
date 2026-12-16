@@ -23,7 +23,10 @@ INK, ACCENT, TEAL = "#1f2a2b", "#c2562a", "#2b6a6c"
 COUNTIES = "https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json"
 
 
-MODE_BREAK = (2021, 2024)  # GSS switched to web/push-to-web — a documented survey-mode artifact
+# GSS was face-to-face (some phone) through 2018. 2021 was mostly web (~88% of weighted cases); 2022 and
+# 2024 shared one mixed-mode design (~38% and ~55% web). Mode effects and real change can't be separated
+# across the 2018/2021 break, so every later wave is shaded and left out of r_ex.
+MODE_BREAK = {2021: 0.22, 2022: 0.09, 2024: 0.09}  # year -> shading alpha (darker = mostly web)
 
 
 def trend_chart(gss, out: Path):
@@ -32,16 +35,18 @@ def trend_chart(gss, out: Path):
     keep = df[~df.year.isin(MODE_BREAK)]
     r_ex = round(float(keep.actual.corr(keep.modeled)), 2)
     fig, ax = plt.subplots(figsize=(8, 4.6))
-    ax.axvspan(2020.4, 2024.6, color="#999", alpha=0.10)
+    for y, alpha in MODE_BREAK.items():
+        ax.axvspan(y - 0.5, y + 0.5, color="#999", alpha=alpha, lw=0)
     ax.plot(df.year, df.actual, "-o", color=ACCENT, lw=2.2, ms=4.5, label="Actual GSS")
     ax.plot(df.year, df.modeled, "-o", color=TEAL, lw=2.2, ms=4.5, label="Modeled (composition + health)")
-    ax.annotate("2021 / 2024: GSS web-mode change\n(a survey artifact, not a real crash)",
-                xy=(2021, 19.6), xytext=(2006, 21.5), fontsize=8.5, color="#555",
+    ax.annotate("GSS survey mode changed after 2018:\n"
+                "2021 mostly web, 2022 / 2024 mixed-mode\n(mode change and real change can't be separated)",
+                xy=(2021, 19.6), xytext=(1996, 23.2), fontsize=8.5, color="#555",
                 arrowprops=dict(arrowstyle="->", color="#999", lw=1))
     ax.set_title("National happiness: the model tracks geography, not period shocks", color=INK,
                  fontsize=12.5, weight="bold", pad=26)
-    ax.text(0.5, 1.025, f"weak correlation over time (r = {r_ex} excluding the web-mode waves) — "
-            "the temporal trend needs the panel", transform=ax.transAxes, ha="center", va="bottom",
+    ax.text(0.5, 1.025, f"no positive correlation over time (r = {r_ex} through 2018, before the mode change)",
+            transform=ax.transAxes, ha="center", va="bottom",
             fontsize=8.5, color="#666")
     ax.set_ylabel("% very happy", color=INK)
     ax.legend(frameon=False, loc="lower left")
