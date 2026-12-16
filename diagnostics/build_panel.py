@@ -5,7 +5,7 @@ the NATIONAL compositional drift is tiny (composition barely moves average happi
 with real demographic change (gentrification / decline) move several points. Renders a Cook County
 "compositional change" map.
 
-  python -m diagnostics.build_panel    # IL 2013 -> 2022, Chicago change map + change CSV
+  python -m diagnostics.build_panel    # IL 2015 -> 2022, Chicago change map + change CSV
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ COOK_TRACTS_2020 = ("https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERw
                     "&outFields=GEOID&returnGeometry=true&f=geojson&outSR=4326")
 
 
-def build(state="17", y0=2013, y1=2022):
+def build(state="17", y0=2015, y1=2022):   # 2015 = first ACS with B09021 (acs.MIN_YEAR)
     gss = bin_gss(recode_predictors(load_gss("data/gss_cumulative.dta", columns=GSS_COLUMNS)))
     fit = temporal.fit_circumstantial(gss)
     e0 = convert_to_2020(temporal.estimate_year(fetch_acs_margins(state, year=y0), fit), load_crosswalk(state))
@@ -62,10 +62,10 @@ def main():
     docs = Path("docs")
     docs.mkdir(exist_ok=True)
     df = build()
-    df.to_csv("data/national/panel_IL_2013_2022.csv")
+    df.to_csv("data/national/panel_IL_2015_2022.csv")
     print(f"IL panel: {len(df)} tracts on 2020 geography | national drift {df.change.mean():+.2f} pts "
           f"| per-tract sd {df.change.std():.2f} (p10..p90 {df.change.quantile(.1):+.1f}..{df.change.quantile(.9):+.1f})")
-    chicago_map(df, docs / "panel_chicago_change.png", 2013, 2022)
+    chicago_map(df, docs / "panel_chicago_change.png", 2015, 2022)
     print("-> docs/panel_chicago_change.png")
 
 

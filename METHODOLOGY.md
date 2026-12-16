@@ -89,8 +89,9 @@ pure-ACS model cannot do. Caveats: PLACES is itself modeled (BRFSS→ACS), so th
 **Mental health is a distinct axis, not circular.** Wellbeing science separates *life-evaluation*
 (what GSS `HAPPY` measures) from *affect*, *eudaimonia*, and *illbeing* — one can carry a depression
 diagnosis and still evaluate life as "pretty happy." So PLACES `MHLTH` (poor-mental-health days) is a
-**legitimate predictor** (candidate **M5**), fit on GSS's individual `MNTLHLTH` item (asked only in
-some years → smaller fitting sample) and raked from the PLACES margin. We deliberately keep **M1–M4
+**legitimate predictor** (candidate **M5**), fit on GSS's individual `MNTLHLTH` item and raked from
+the PLACES margin. `MNTLHLTH` is in the GSS Quality of Working Life module, asked only of employed
+respondents in some years, so its effect is learned from workers (see "How M5 is built", §2). We deliberately keep **M1–M4
 as variants that *exclude* mental health** — both as a cautious baseline and so `MHLTH` can serve as
 an *independent* validation target for them (§5). Depression has no clean GSS individual analog to fit
 on, so it stays validation-only.
@@ -116,7 +117,46 @@ All specs are **identity-free** (§1·equity). Measured ceilings (pooled 5-fold 
   raked from the PLACES `GHLTH` marginal (§1a). The single biggest lever (+0.016).
 - **M5 — + mental-health + smoking.** M4 **+ mental-health-days** (GSS `MNTLHLTH` ↔ PLACES `MHLTH`,
   +0.013) **+ smoking** (GSS `SMOKE` ↔ PLACES `CSMOKING`, +0.004 — a distinct level marker). M1–M4
-  exclude mental health so PLACES `MHLTH` can independently validate them.
+  exclude mental health so PLACES `MHLTH` can independently validate them. **M5 is the production
+  model.**
+
+**How M5 is built (`estimate.py`).** No GSS respondent answers the mental-health item, the smoking
+item and every M4 predictor, so M5 cannot be fit as one model. It is M4 plus two *grafts*:
+
+1. **Fit each graft on its own sample**: HAPPY on the M4 predictors plus the one extra item, weighted
+   and clustered like M4, among respondents who answered it. Only the extra item's coefficient is
+   kept.
+2. **Extend the seed** by splitting each M4 cell into mental distress yes/no × smoker yes/no,
+   weighted by P(extra | health), which assumes the extras are independent of the other predictors
+   given health.
+3. **Center the graft terms**: a sub-cell's prediction is M4 + coef × (extra − P(extra | health)).
+   M4 is fit without the extras, so its prediction for a cell already averages over the cell's
+   mental distress and smoking. Adding coef × extra on top (as before 2026-12) counted that effect
+   twice: about −3 points on the national level, more in fair/poor-health cells, which also
+   overstated the health gap between areas. Centered, each M4 cell averages back to its M4
+   prediction (exactly for the index, on the log-odds scale for % very happy), and an area moves
+   only where its raked PLACES shares depart from what its health mix implies.
+4. **Rake** to the PLACES `MHLTH` and `CSMOKING` margins along with the rest.
+
+Known limitations of the graft samples (not fixed):
+- **Mental distress is learned from workers.** The graft sample is all employed (3,177
+  respondents, 2002–2022), so it has no employment terms, and the sample behind
+  P(mental distress | health) is 97% employed. The effect is applied to every seed cell, and about a
+  third of the seed is not employed (retirees, students, the unemployed), so M5 assumes distress
+  lowers their happiness by the same amount and is spread like workers' given health. Raking to
+  PLACES `MHLTH` (all adults) does fix each area's share.
+- **Smoking is learned from 1987 alone.** GSS asked `SMOKE` in 1977–1994, but only 1987 has every M4
+  predictor (1977–84 lack home ownership; 1988–94 asked home ownership and health on different
+  split ballots). The graft uses 1987 (n = 1,632; logit −0.25, SE 0.17, not significant at 10%;
+  index −4.95, SE 2.17), while P(smoker | health) uses 1977–1994. That share (34% given good health,
+  39% given fair/poor) is far above today's PLACES smoking (12% in Illinois), so after centering the
+  smoking term raises most areas' modeled level, and the calibration offset absorbs it.
+
+How much this matters (Illinois, 2026-12): compared with M4, M5 moves tract values by under a point
+for 90% of tracts and at most 2.3 points; no tract moves two deciles. Convergent validity is higher
+with M5 (r(index, PLACES depression) −0.21 vs −0.15 for M4), partly by construction, since M5 rakes to
+PLACES `MHLTH`. Centering itself moved tract values by at most about a point and took the Illinois
+calibration offset from 3.45 to −0.12 (% very happy).
 
 **Nonlinearities:** income as decile/log (diminishing returns).
 **Honesty:** report McFadden R², calibration, and bootstrap/Monte-Carlo CIs per area; never publish a
@@ -140,30 +180,50 @@ physical environment, culture) as the *breadth checklist* — for each domain, i
 fit on AND a local (ACS/PLACES) source to reproduce? Most fail one side (religion, governance,
 environment, culture have no tract-level reproducible source, or no GSS analog), but the screen
 confirmed two **material/social** additions that clear both bars and the data: **home ownership**
-(GNH material; ACS B25003) and **living alone** (GNH social; ACS B11001). `num_children` and
+(GNH material; ACS B25003) and **living alone** (GNH social; screened on ACS B11001; the raking
+margin is B09021, the share of adults 18+ in households who live alone, from the 2015 ACS on). `num_children` and
 `hours_worked` were screened and disconfirmed (~0), so dropped. The non-reproducible-but-strong
 domains (religion, governance, environment) are candidates for coarse *area-level covariates* later.
 
 ## 3. Temporal dimension (decades of GSS × ACS vintages)
 
-GSS runs 1972→present; ACS gives matching demographics per year (5-yr tract from 2009; decennial
-before). So we **don't freeze one mapping** — we fit on the pooled series with **year random effects
-+ `marital×era` and `income×era` interactions**, then apply the era-appropriate coefficients to the
-era-appropriate ACS vintage. Output is a **tract × year panel** (not a single snapshot), which drops
-straight into Penlight's existing metric-timeline machinery.
+**What is built (2026-12).** One pooled cross-sectional model and one ACS vintage, not a panel:
 
-This buys a **second, independent validation axis**: aggregate modeled tracts to the nation per year
-and check the synthetic national trend reproduces the *actual* GSS national happiness trend (known
-year by year) — orthogonal to the cross-sectional county benchmark.
+- **The fit pools every GSS year with complete cases (1985–2024) and has no year terms**: no year
+  random effects, no era interactions. Respondents are weighted by `wtssps` pooled raw across years
+  (GSS's recommendation), so each year counts in proportion to its weighted sample, and 2021, the
+  largest single year, is not flagged or down-weighted.
+- **The published table is one snapshot** from the ACS 2022 5-year margins, calibrated to the
+  pooled 1972–2024 GSS national rate. Which period that target should cover, given the drop in
+  the post-2020 waves and their change of survey mode, is an open decision (plan.md §2.4, deferred
+  to a follow-up).
+- **A period model was tried and is not used.** `temporal.py` adds a smooth year spline and a
+  web-mode flag. It fits the national trend in-sample but overfits: leave-one-year-out r ≈ 0.20
+  (METHODOLOGY_TODO items 10 and 12, `docs/temporal_overfit.png`). National mood moves by period
+  shocks the composition can't predict, so there is no temporal forecast.
+- **`diagnostics/build_panel.py` is a diagnostic only**: compositional change in Illinois between two
+  ACS vintages (now 2015→2022; the lives_alone margin needs ACS 2015 on) on 2020 tracts via the
+  2010↔2020 crosswalk. It carries no national mood. `temporal.py` and `build_panel` still use
+  their own unweighted fits.
 
-**Temporal cautions baked in:** the 2021 GSS mode shift (web/COVID) is a documented break — flag /
-down-weight it; age–period–cohort effects are under-identified — stay modest; tract boundaries &
-PUMA defs change across vintages — a 2010↔2020 tract crosswalk is required for any true time series;
-ACS 5-yr "years" are overlapping windows — label them as such.
+**Cautions for any future time series:** GSS changed mode after 2018. 2021 was mostly web
+(push-to-web, about 88% of weighted cases; response rate 17%, fielded in the pandemic winter); 2022
+and 2024 used one randomized mixed-mode design, roughly half web and half face-to-face (NORC GSS
+Methodological Report 140). The post-2018 drop in % very happy (2018 31.5; 2021 19.4; 2022 24.8; 2024
+23.4) mixes mode and nonresponse effects with real change, and NORC has not published a
+mode-adjusted series or mode-specific weights. `temporal.py`'s web-mode flag still marks 2021 and
+2024, which is inaccurate for 2024 (plan.md §2.4); age–period–cohort effects
+are under-identified; tract boundaries change across vintages (a crosswalk is needed); ACS 5-year
+"years" are overlapping windows.
 
 ## 4. Small-area estimation pipeline
 
-1. **Fit** the chosen model on GSS microdata (with survey weights `WTSSALL`/`WTSSPS`).
+1. **Fit** the chosen model on GSS microdata: weighted by `wtssps` (pooled raw across years), with
+   cluster-robust covariance by year × stratum (`vstrat`) × PSU (`vpsu`). The same weights build the
+   seed, the M5 conditional shares and the calibration target. The variance was checked against R's
+   `survey` package (`tests/test_survey_reference.py`) and by a coverage simulation
+   (`tests/test_coverage.py`); ignoring the strata makes the SEs roughly neutral (0.93–1.06× the
+   stratified ones).
 2. **Poststratification table per area.** PUMS microdata is only identified to PUMA, so the joint
    distribution per tract is **synthesized by iterative proportional fitting (raking)**: a national
    **seed** (GSS, or PUMS) carrying the predictor correlations, raked to each area's published
@@ -176,6 +236,47 @@ ACS 5-yr "years" are overlapping windows — label them as such.
 5. **Uncertainty:** Monte-Carlo simulation over the fitted model (PLACES draws ~1,000 datasets);
    propagate to per-area CIs. GSS's smaller sample → wider intervals than PLACES; set a minimum
    credible reporting geography from the CI widths.
+
+   **What the published happiness intervals cover (2026-12).** 200 draws of the fitted coefficients
+   (survey-weighted, cluster-robust covariance; the grafts' coefficients drawn independently) are
+   pushed through each area's raked weights, and the 5th–95th percentiles give `_lo`/`_hi`.
+   Calibration adds the same offset to the point estimate and both bounds; it is not redone per
+   draw. So most of the width is uncertainty in the overall level, which every area shares and the
+   calibration then fixes to the GSS national rate. In Illinois the median width is about 3.1 points
+   for % very happy (1.9 for the index); redoing the calibration in each draw gives about 0.9 (0.6).
+   Centering the grafts (§2) widened the % very happy interval from about 2.1: the uncertain 1987
+   smoking coefficient now multiplies the gap between the 1987 smoking share and today's. The
+   intervals exclude PLACES and ACS margin uncertainty and structural uncertainty. A corrected
+   interval (per-draw calibration plus the target's own sampling error) belongs with the margin
+   uncertainty work.
+
+### 4a. Margin universes
+
+The seed is GSS adults (18+, household population), and raking treats every margin as a share of an
+area's adults. The ACS tables do not all count that population (`acs.py`, `binning.py` UNIT NOTE):
+
+| Margin | Source | What it counts |
+|---|---|---|
+| married | B12001 minus the 15–17 cells (B12002, B01001) | adults 18+; married, not separated. Exact. |
+| lives_alone | B09021 | adults 18+ in households who live alone. Exact; ACS 2015 on. |
+| employment | B23025 | **people 16+**: see below. |
+| home_owner, income4 | B25003, B19001 | households, not adults (household size correlates with both). |
+| health, mental_health, smoker | PLACES | adults 18+. |
+
+**Employment is 16+, not 18+, and cannot be cut at 18.** No ACS detailed table splits 16–17 from
+18–19 by employment status: B23001 (sex × age × employment) and B23027 start with a 16–19 band, and
+B23025 and C23002 have no finer age split. 16–17-year-olds are about 3% of the 16+ population and
+mostly not in the labor force, so the margin puts roughly one point too much on nilf and one too little on
+employed nationally (a rough estimate), more in areas with many teenagers. Approximating the cut
+(an assumed 16–17 labor-force mix) was rejected: it adds assumptions for a correction of about a
+point that does not clearly move the margin closer to GSS (2022 margin minus GSS 2018–24: employed
++0.9, nilf +1.8).
+
+**Group quarters.** Married and employment include people in group quarters (prisons, dorms,
+nursing homes); lives_alone, tenure and income cover household residents only. In most tracts the
+difference is small, but where group quarters dominate, the margins describe different people, and a
+household-only share can be 0 or 1 (e.g. the Folsom prison tract 06067988300: 24 household adults,
+all living alone).
 
 ## 5. Validation
 
@@ -336,11 +437,34 @@ measurement. Calibration is additive to the pooled TUFNWGTP-weighted national ra
 ## Integration with Penlight (ward-wise)
 
 Consumed as a **published artifact**, not a code dependency (keeps statsmodels + the ACS pulls out of
-the Lambda). microhappiness publishes a versioned **nationwide tract table** (`GEOID, year,
-happiness_index, pct_very_happy, se, adult_pop`) + a `byop/v1`-style `aggregation_spec.json`.
+the Lambda). microhappiness publishes a versioned **nationwide tract table**, and a ZCTA table, with
+the columns `geoid, happiness_index, happiness_index_lo, happiness_index_hi, pct_very_happy,
+pct_very_happy_lo, pct_very_happy_hi, adult_pop` (no `year` or `se` columns: one snapshot, 90%
+interval bounds; `adult_pop` is the 18+ population) + a `byop/v1`-style `aggregation_spec.json`.
 ward-wise ingests it on the same tract→ward/CA/χGRID path it already uses for ACS/PLACES metrics,
 auto-labeled "modeled estimate." Because the model is national, **Rob's Columbus is free** — same
 table, Columbus tracts.
+
+**Spec format change (2026-12, `fix_gss_weighting`): calibration offsets are per geography.** The
+top-level `calibration.offsets` in `aggregation_spec.json` was one `{metric: offset}` dict, which
+each run overwrote, so after a tract run and then a ZCTA run it held only the ZCTA offsets. It is
+now keyed by geography, and each run replaces only its own:
+
+```json
+"calibration": {
+  "method": "national additive benchmark to design-weighted GSS rate",
+  "offsets": {
+    "tract": {"pct_very_happy": 3.77, "happiness_index": 1.99},
+    "zcta":  {"pct_very_happy": 3.81, "happiness_index": 2.02}
+  }
+}
+```
+
+(Values illustrative.) A reader of `calibration.offsets[metric]` must read
+`calibration.offsets[geography][metric]`. A spec written before the change is rewritten on the next
+run: its flat dict, whose geography is unknown, is dropped rather than guessed. The outcomes and ATUS
+blocks (`outcomes.calibration.offsets`, `atus_outcomes.calibration.offsets`) are still flat
+`{metric: offset}` dicts for now.
 
 ## Sources
 

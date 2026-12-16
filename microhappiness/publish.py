@@ -17,7 +17,12 @@ CONTRACT = "byop/v1"
 SOURCE = "microhappiness"
 CAVEAT = ("Synthetic small-area estimates: the happiness EXPECTED given an area's circumstantial "
           "composition (income, marital/household status, employment, home ownership, health) — NOT an "
-          "observed local measurement. Identity characteristics (age/sex/race) are excluded by policy.")
+          "observed local measurement. Identity characteristics (age/sex/race) are excluded by policy. "
+          "Model M5 also adjusts for each area's CDC PLACES mental-distress and smoking shares, using "
+          "effects GSS measured on narrow samples: mental distress among employed respondents only "
+          "(the GSS work module), smoking in 1987 only. They move an area only where its shares "
+          "depart from what its health mix implies: in an Illinois test, under a point for 90% of "
+          "tracts and at most 2.3 points. See METHODOLOGY §2.")
 
 METRICS = {
     "modeled_happiness_index": {
@@ -197,7 +202,7 @@ def write_atus_spec(out_dir, geographies, *, vintage: str, atus_years: str, cali
                     for mid, m in ATUS_METRICS.items()})
     spec["metrics"] = metrics
     spec["atus_outcomes"] = {
-        "atus_years": atus_years, "acs_vintage": vintage, "confidence_interval": CI_NOTE,
+        "atus_years": atus_years, "acs_vintage": vintage, "confidence_interval": ATUS_CI_NOTE,
         "model": ("circumstantial-only weighted MRP on pooled ATUS diary days (TUFNWGTP weights "
                   "correct the weekend oversampling; CPS-linked demographics); predictors = the "
                   "shared frame + a fulltime margin (ACS B23022); no PLACES margin (ATUS has no "
@@ -216,6 +221,15 @@ def write_atus_spec(out_dir, geographies, *, vintage: str, atus_years: str, cali
     return path
 
 
+def default_out_dir(states: str = "all", geography: str = "tract") -> Path:
+    """Where a run writes when --out-dir isn't given: data/national for a national run, else
+    data/states_<fips>[_<fips>...], so a --states debug run can't replace the national CSV and spec.
+    --states applies to tracts only, so a ZCTA run is always national."""
+    if states == "all" or geography != "tract":
+        return Path("data/national")
+    return Path("data") / ("states_" + "_".join(s.strip() for s in states.split(",")))
+
+
 def _record_provenance(spec: dict, layer_family: str, provenance) -> None:
     """Keep each pipeline's environment + data releases under spec['provenance'][<family>]."""
     if provenance is not None:
@@ -231,22 +245,57 @@ CI_NOTE = {
 }
 
 
+# The happiness spec's own note: its fits are survey-weighted with cluster-robust covariance (the
+# outcomes fits, which share CI_NOTE, are not yet), and its calibration is not redone per draw.
+HAPPINESS_CI_NOTE = {
+    "level": 0.90,
+    "scope": "model_coefficient",
+    "note": ("A 90% interval over the sampling uncertainty of the fitted GSS coefficients "
+             "(survey-weighted by wtssps, cluster-robust by year x stratum x PSU) "
+             "(<metric>_lo/_hi columns). Most of its width is uncertainty in the overall level, "
+             "shared by every area: the published values are benchmarked to the GSS national rate, "
+             "but each Monte Carlo draw is not re-benchmarked, so the interval overstates how "
+             "uncertain an area is relative to others (Illinois test: median width about 3 points "
+             "for pct_very_happy, about 0.9 with per-draw benchmarking). It EXCLUDES the "
+             "PLACES-margin and structural/synthetic uncertainty, so it is neither a lower nor an "
+             "upper bound on total uncertainty. A corrected interval is planned."),
+}
+
+
+# The ATUS models are fit on ATUS diary days and rake no PLACES margin, so CI_NOTE's wording (GSS
+# coefficients, PLACES margins) does not describe them.
+ATUS_CI_NOTE = {
+    "level": 0.90,
+    "scope": "model_coefficient",
+    "note": ("A 90% interval over the fitted ATUS coefficients' sampling uncertainty only "
+             "(<metric>_lo/_hi columns). It EXCLUDES the ACS-margin and structural/synthetic "
+             "uncertainty, which are larger — so treat it as a lower bound on total uncertainty."),
+}
+
+
 def write_spec(out_dir, geographies, *, vintage: str, model_key: str, gss_years: str, calibration=None,
                provenance=None):
     """Write/merge aggregation_spec.json next to the per-geography CSVs (happiness_<geo>.csv).
 
     Layers accumulate across calls (so running tract then zcta yields a spec with both). `calibration`
-    records the national benchmarking offsets applied to the published values."""
+    records the national benchmarking offsets applied to the published values, kept per geography
+    ({"tract": {...}, "zcta": {...}}): each run replaces only its own geographies' offsets."""
     out_dir = Path(out_dir)
     path = out_dir / "aggregation_spec.json"
     spec = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     spec.update({
         "contract": CONTRACT, "source": SOURCE, "synthetic_estimate": True, "caveat": CAVEAT,
-        "acs_vintage": vintage, "model": model_key, "gss_years": gss_years, "confidence_interval": CI_NOTE,
+        "acs_vintage": vintage, "model": model_key, "gss_years": gss_years,
+        "confidence_interval": HAPPINESS_CI_NOTE,
     })
     if calibration is not None:
+        prev = spec.get("calibration", {}).get("offsets", {})
+        # A spec written before offsets were kept per geography holds one flat {metric: offset}
+        # dict for an unknown geography; drop it rather than guess.
+        offsets = prev if all(isinstance(v, dict) for v in prev.values()) else {}
+        offsets.update({geo: calibration for geo in geographies})
         spec["calibration"] = {"method": "national additive benchmark to design-weighted GSS rate",
-                               "offsets": calibration}
+                               "offsets": offsets}
     layers = spec.get("layers", {})
     for geo in geographies:
         layers[geo] = {"file": f"happiness_{geo}.csv", "kind": "polygon_values", "id_field": "geoid"}
