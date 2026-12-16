@@ -439,17 +439,17 @@
         "statsmodels": "0.14.6",
         "patsy": "1.0.2"
       },
-      "git_commit": "4b0d08c1d6f3aa951b643e80acb3657c007645f2",
+      "git_commit": "904e84e741b5514c50878da76ab608810a67e226",
       "gss": {
         "file": "gss_cumulative.dta",
-        "bytes": 597893254,
-        "sha256": "a7622e03d9130e25968943b6f022f44dc0087baf0aa6b5cef150871152827344",
+        "bytes": 597816363,
+        "sha256": "f8d435efb640a9b43dcdeda7e91ac52c29490193fd494fa86061fe4f744a2604",
         "years": "1972-2024",
         "n_years": 35
       },
       "places": {
         "GHLTH": {
-          "fetched_at": "2026-12-02T00:38:14+00:00",
+          "fetched_at": "2026-12-16T04:46:19+00:00",
           "releases": [
             {
               "dataset_id": "qnzd-25i4",
@@ -460,7 +460,7 @@
           "adult_pop": "PLACES totalpop18plus; KY/PA backfill rows: ACS 2022 B01001 18+"
         },
         "MHLTH": {
-          "fetched_at": "2026-12-02T00:38:18+00:00",
+          "fetched_at": "2026-12-16T04:46:23+00:00",
           "releases": [
             {
               "dataset_id": "qnzd-25i4",
@@ -471,7 +471,7 @@
           "adult_pop": "PLACES totalpop18plus; KY/PA backfill rows: ACS 2022 B01001 18+"
         },
         "CSMOKING": {
-          "fetched_at": "2026-12-02T00:38:21+00:00",
+          "fetched_at": "2026-12-16T04:46:25+00:00",
           "releases": [
             {
               "dataset_id": "qnzd-25i4",
