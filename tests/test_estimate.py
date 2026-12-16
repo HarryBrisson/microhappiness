@@ -32,6 +32,12 @@ def gss():
     p3 = 1 / (1 + np.exp(-lin))
     d["happy"] = np.where(rng.uniform(size=n) < p3, 3, rng.choice([1, 2], n, p=[0.2, 0.8])).astype(float)
     d.loc[rng.choice(n, 200, replace=False), "health"] = np.nan  # complete-case dropping must still line up
+    # Design columns: the fits need a year x stratum x PSU cluster for every row (plan.md §1.1).
+    # A separate generator keeps the data above identical to what it was before they were added.
+    design = np.random.default_rng(8)
+    d["year"] = design.choice([2000, 2002], n)
+    d["vstrat"] = design.integers(1, 6, n).astype(float)
+    d["vpsu"] = design.integers(1, 3, n).astype(float)
     return d
 
 

@@ -19,9 +19,24 @@ import pandas as pd
 API = "https://api.census.gov/data/{year}/acs/acs5"
 
 # Table -> the variables we sum into each bin (codes verified against the ACS group metadata).
-MARRIED = ["B12001_004E", "B12001_013E"]          # now-married male + female / B12001_001E
+MARRIED = ["B12001_004E", "B12001_013E"]          # now-married male + female / B12001_001E ...
+SEPARATED = ["B12001_007E", "B12001_016E"]        # ... minus separated male + female (both are
+                                                  # "Now married: Married, spouse absent: Separated"),
+                                                  # so married means married, not separated, as in
+                                                  # the GSS recode (gss.recode_predictors)
+# B12001 counts everyone 15+; GSS samples adults 18+, and almost no 15-17-year-old is married, so the
+# 15+ share understates the adult one (US 2022: 47.8% vs 50.2%). Remove the 15-17 cells from both
+# sides: married-not-separated 15-17 (B12002: spouse present + spouse absent "other", each sex) from
+# the numerator, and everyone 15-17 (B01001 male + female; equal to the sum of B12002's 15-17
+# cells) from the denominator. Codes checked against the 2015-2023 group metadata.
+MARRIED_15_17 = ["B12002_020E", "B12002_051E", "B12002_113E", "B12002_144E"]
+POP_15_17 = ["B01001_006E", "B01001_030E"]
 TENURE = {"owner": "B25003_002E", "total": "B25003_001E"}
-HH = {"alone": "B11001_008E", "total": "B11001_001E"}
+# Living alone, per ADULT (B09021, universe: population 18+ in households), to match the person-level
+# GSS recode (HOMPOP == 1). Not B11001's one-person share of households, which is about 2x the adult
+# share and varies with household size by area. B09021 starts with the 2015 5-year ACS (MIN_YEAR).
+LIVES_ALONE = {"alone": "B09021_002E", "total": "B09021_001E"}
+MIN_YEAR = 2015
 EMP = {"employed": ["B23025_004E", "B23025_006E"], "unemployed": ["B23025_005E"],
        "nilf": ["B23025_007E"]}                    # armed forces folded into employed
 INCOME_BINS = {                                     # B19001 brackets -> 4 income groups
@@ -32,7 +47,8 @@ INCOME_BINS = {                                     # B19001 brackets -> 4 incom
 }
 INCOME_TOTAL = "B19001_001E"
 
-_VARS = (["B12001_001E", *MARRIED, TENURE["owner"], TENURE["total"], HH["alone"], HH["total"],
+_VARS = (["B12001_001E", *MARRIED, *SEPARATED, *MARRIED_15_17, *POP_15_17, TENURE["owner"], TENURE["total"], LIVES_ALONE["alone"],
+          LIVES_ALONE["total"],
           *sum(EMP.values(), []), INCOME_TOTAL]
          + [v for vs in INCOME_BINS.values() for v in vs])
 
@@ -46,6 +62,7 @@ SEX_BINS = {"male": _A(7, 25), "female": _A(31, 49)}
 # hispanic; other_nh is the remainder.
 RACE = {"total": "B03002_001E", "white_nh": "B03002_003E", "black_nh": "B03002_004E",
         "hispanic": "B03002_012E"}
+ADULT_VARS = sorted(v for vs in AGE4_BINS.values() for v in vs)   # every B01001 18+ cell
 _IDENTITY_VARS = sorted({v for vs in AGE4_BINS.values() for v in vs}
                         | set(SEX_BINS["male"]) | set(SEX_BINS["female"]) | set(RACE.values()))
 
@@ -94,6 +111,33 @@ def _get(year, variables, key, *, geography="tract", state=None):
     return df.set_index("geoid")
 
 
+def adult_population(year: int = 2022, state: str | None = None, geography: str = "tract") -> dict:
+    """{geoid: 18+ population (sum of the B01001 18+ cells)}. Uses the keyed API (per state, cached)
+    when a key is set, else the keyless national summary file (filtered to `state` if given)."""
+    key = os.environ.get("CENSUS_API_KEY") or _dotenv_key()
+    if key and (state or geography == "zcta"):
+        df = _get(year, ADULT_VARS, key, geography=geography, state=state)
+    else:
+        prefix = _SF_GEO_PREFIX[geography]
+        df = pd.read_csv(_sf_table_path("B01001", year), sep="|", dtype={"GEO_ID": str},
+                         usecols=["GEO_ID"] + [_sf_column(v) for v in ADULT_VARS])
+        df = df[df["GEO_ID"].str.startswith(prefix)]
+        df.index = df["GEO_ID"].str[len(prefix):]
+        df = df.rename(columns={_sf_column(v): v for v in ADULT_VARS})[ADULT_VARS].apply(
+            pd.to_numeric, errors="coerce")
+        if state:
+            df = df[df.index.str.startswith(state)]
+    return df[ADULT_VARS].sum(axis=1).astype(float).to_dict()
+
+
+def check_margin_year(year: int) -> None:
+    """The raking margins need B09021 (lives_alone), first published in the 2015 5-year ACS. Fail
+    up front: the API and summary files would otherwise fail per area, or the margin go missing."""
+    if int(year) < MIN_YEAR:
+        raise ValueError(f"ACS {year}: the lives_alone margin (B09021, adults 18+ in households) is "
+                         f"published from the {MIN_YEAR} 5-year ACS on; use --acs-year >= {MIN_YEAR}")
+
+
 def fetch_acs_margins(state: str | None = None, year: int = 2022, key: str | None = None,
                       geography: str = "tract") -> dict:
     """{geoid: {margin_name: proportion-vector}} for married/employment/home_owner/lives_alone/income4.
@@ -101,6 +145,7 @@ def fetch_acs_margins(state: str | None = None, year: int = 2022, key: str | Non
     geography="tract" needs a state FIPS; geography="zcta" is national. Each margin is a dict of
     bin->proportion summing to ~1 (rows with a zero denominator are dropped).
     """
+    check_margin_year(year)
     key = key or census_key()
     df = _get(year, _VARS, key, geography=geography, state=state)
     return _margins_from_frame(df)
@@ -111,9 +156,11 @@ def _margins_from_frame(df) -> dict:
     out = {}
     for geoid, r in df.iterrows():
         m = {}
-        tot = r["B12001_001E"]
+        tot = r["B12001_001E"] - sum(r[v] for v in POP_15_17)                  # adults 18+
         if tot and tot > 0:
-            p = (r[MARRIED[0]] + r[MARRIED[1]]) / tot
+            married = (sum(r[v] for v in MARRIED) - sum(r[v] for v in SEPARATED)
+                       - sum(r[v] for v in MARRIED_15_17))
+            p = min(1.0, max(0.0, married / tot))   # a guard: the tables come from one sample
             m["married"] = {1.0: p, 0.0: 1 - p}
         et = sum(r[v] for vs in EMP.values() for v in vs)
         if et and et > 0:
@@ -121,8 +168,8 @@ def _margins_from_frame(df) -> dict:
         if r[TENURE["total"]] and r[TENURE["total"]] > 0:
             p = r[TENURE["owner"]] / r[TENURE["total"]]
             m["home_owner"] = {1.0: p, 0.0: 1 - p}
-        if r[HH["total"]] and r[HH["total"]] > 0:
-            p = r[HH["alone"]] / r[HH["total"]]
+        if r[LIVES_ALONE["total"]] and r[LIVES_ALONE["total"]] > 0:
+            p = r[LIVES_ALONE["alone"]] / r[LIVES_ALONE["total"]]
             m["lives_alone"] = {1.0: p, 0.0: 1 - p}
         it = r[INCOME_TOTAL]
         if it and it > 0:
@@ -202,6 +249,7 @@ def fetch_acs_margins_sf(year: int = 2022, geography: str = "tract",
 
     include_identity=True adds age4/sex/race_ethnicity margins (B01001 adult cells + B03002) for the
     identity-aware outcomes; the happiness pipeline never requests them."""
+    check_margin_year(year)
     variables = _VARS + (_IDENTITY_VARS if include_identity else [])
     tables = sorted({v.split("_")[0] for v in variables})
     prefix = _SF_GEO_PREFIX[geography]
