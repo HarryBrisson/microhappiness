@@ -80,8 +80,9 @@ CDC PLACES health margin  ──────────┘
 - **Convergent validity — r ≈ −0.28** against CDC PLACES diagnosed depression (deliberately *reserved*
   from the model) across 78.6k tracts.
 - **National trend — and why there's no temporal forecast.** A *cross-sectional* model tracks geography,
-  not time (real year-to-year **r ≈ 0.11**; the apparent 0.36 is inflated by the 2021/2024 GSS web-mode
-  waves, where a mode change and real change coincide). We tried a period model — it fits in-sample (r ≈ 0.81) but **overfits**: leave-one-year-out
+  not time: modeled vs. actual yearly rates give **r ≈ −0.23** over 1985–2018. The 0.36 over all years
+  comes from the lower 2021–2024 waves, where a survey-mode change (2021 mostly web, 2022 and 2024
+  mixed-mode) and real change coincide. We tried a period model — it fits in-sample (r ≈ 0.81) but **overfits**: leave-one-year-out
   collapses to r ≈ 0.20. National happiness *mood* is idiosyncratic period shock, not a forecastable
   trend, so the honest product is the **spatial** estimate. (Details + chart in
   [METHODOLOGY_TODO.md](METHODOLOGY_TODO.md).)
