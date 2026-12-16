@@ -62,10 +62,10 @@ def main():
     docs = Path("docs")
     docs.mkdir(exist_ok=True)
     df = build()
-    df.to_csv("data/national/panel_IL_2013_2022.csv")
+    df.to_csv("data/national/panel_IL_2015_2022.csv")
     print(f"IL panel: {len(df)} tracts on 2020 geography | national drift {df.change.mean():+.2f} pts "
           f"| per-tract sd {df.change.std():.2f} (p10..p90 {df.change.quantile(.1):+.1f}..{df.change.quantile(.9):+.1f})")
-    chicago_map(df, docs / "panel_chicago_change.png", 2013, 2022)
+    chicago_map(df, docs / "panel_chicago_change.png", 2015, 2022)
     print("-> docs/panel_chicago_change.png")
 
 
