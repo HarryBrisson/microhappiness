@@ -10,6 +10,11 @@ design-weighted. Fixing this changes the point estimates (e.g. unemployed −.32
 lives_alone −.02 → −.08, intercept −1.38 → −1.26) and widens coefficient SEs by about 1.18–1.28×.
 Any uncertainty numbers computed before the fix would have to be redone.
 
+## Status
+
+Phases 0–3 are done and in PR #3 (HarryBrisson/microhappiness#3, opened 2026-12-08). The
+remaining work, and the order it will be done in, is in "After PR #3" below, before Phase 4.
+
 ## Starting point
 
 Work is on branch `fix_gss_weighting`, from `upstream/main` at a8c68ee (2026-10-19). This plan
@@ -771,9 +776,10 @@ fixes.
     happiness_index_hi, pct_very_happy, pct_very_happy_lo, pct_very_happy_hi, adult_pop`;
     there are no `year` or `se` columns.
   - (The M5 graft samples were documented with §2.6, in §2 "How M5 is built".)
-- [ ] Update report §10. (The happiness spec's CI note and caveat were updated with §2.6:
-  `publish.HAPPINESS_CI_NOTE`. The shared `CI_NOTE` still serves the outcomes spec, whose fits
-  are not yet weighted; revisit it with the outcomes item below.)
+- [ ] Update report §10. Moved to step 4 of "After PR #3", once Phase 4 is done. (The happiness
+  spec's CI note and caveat were updated with §2.6: `publish.HAPPINESS_CI_NOTE`. The shared
+  `CI_NOTE` still serves the outcomes spec, whose fits are not yet weighted; revisit it with the
+  outcomes item below.)
 - [x] Check whether `outcomes.py` and `atus_outcomes.py` fits have the same unweighted pattern;
   record findings, together with the `fillna(1.0)` copies (1.5), the outcomes/ATUS offset
   overwrite (2.3) and `temporal.py`'s unweighted fits, but fix them in a separate change.
@@ -790,6 +796,51 @@ fixes.
     `publish.CI_NOTE`, which still calls the interval a lower bound.
   - Not checked: whether their CIs carry the same common-level uncertainty as happiness
     (§2.6), which depends on how each calibrates its bounds.
+
+## After PR #3 — order of the remaining work
+
+Decided 2026-12-09. Each step is its own PR unless noted.
+
+1. **Target period and mode flag, together** (§2.4).
+   - Choose the calibration target period for happiness. §2.4 has the evidence and options; the
+     literature review recommends 2022 + 2024 pooled (24.1%), with 2018 (31.5%) as an upper
+     bound. Decide at the same time whether the other GSS outcomes keep 2018–2024
+     (`outcomes.CALIBRATION_YEARS`) or follow the happiness choice.
+   - Fix the mode flag: `temporal.WEB_WAVES` and `make_visuals.MODE_BREAK` treat 2024 like 2021,
+     but only 2021 was mostly web (§2.4, "Mode break").
+   - These go together because the mode facts drive the target choice, and both touch the trend
+     chart. If PR #2 (trend chart wording) has merged by then, build on it; otherwise coordinate
+     with it.
+   - Rerun happiness nationally and regenerate `docs/national_trend.png` and
+     `docs/happiness_map.png`. A new target moves every published value by the change in T.
+2. **Outcomes and ATUS**, after step 1, because the target period decides their calibration too.
+   The findings are in Phase 3 (last item):
+   - `outcomes.py`: weight the fits by `wtssps` with cluster-robust covariance, as in Phase 1,
+     and use `estimate.survey_weights` instead of `fillna(1.0)` in the seed and targets.
+   - `atus_outcomes.py`: replace the model-based SEs (the GLM's `freq_weights` treats weights as
+     counts) with design-based ones, e.g. the 160 ATUS replicate weights.
+   - Key the outcomes and ATUS `calibration.offsets` by geography (§2.3), and give the outcomes
+     spec a CI note that says what its intervals cover (the shared `CI_NOTE` still calls them a
+     lower bound).
+   - `temporal.py` and `validate.py`: same weighting fix (diagnostic only; lowest priority).
+   - Rerun both families on the Phase 2 margins and recheck their two-blade publication gate.
+3. **Phase 4** (below): PLACES and ACS uncertainty, and per-draw calibration.
+4. **Report**: update `report.tex` (report §10, Phase 3's last open item) for steps 1–3.
+
+**Penlight changes to track.** Penlight reads `aggregation_spec.json` and the CSVs; none of these
+changes are in this repo, so each needs a matching change on the Penlight side:
+- [ ] PR #3: `calibration.offsets` is keyed by geography (`{geography: {metric: offset}}`); it
+  was `{metric: offset}`. METHODOLOGY, "Integration with Penlight", has an example.
+- [ ] Step 1: a new target period shifts every published happiness value (about −7 points for
+  pct under the recommended option). Penlight's text or legend may need to say which period the
+  level refers to.
+- [ ] Step 2: the outcomes and ATUS `calibration.offsets` will change format the same way.
+
+**Documented limitations, not scheduled.** The mental-health graft is learned from employed
+respondents only and the smoking graft from 1987 only (§2.6, METHODOLOGY §2); employment is 16+
+(§2.1, METHODOLOGY §4a); two tracts, one of them the Folsom prison tract (group quarters), don't fully converge in
+raking (Phase 3). Revisit
+only if a later step makes one of them matter.
 
 ## Phase 4 — Then: PLACES and ACS uncertainty (separate plan)
 
